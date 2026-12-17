@@ -13,6 +13,11 @@ import {
 const SESSION_COOKIE = 'structura_session';
 const WORKSPACE_COOKIE = 'structura_workspace';
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+if (!process.env.SESSION_SECRET && process.env.NODE_ENV === 'production') {
+  console.warn(
+    '[structura] SESSION_SECRET is not set: sessions will break across serverless instances. Set it in your hosting environment.'
+  );
+}
 
 export interface AuthenticatedContext {
   user: Profile;
