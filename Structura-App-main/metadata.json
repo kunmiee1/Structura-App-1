@@ -1,0 +1,8 @@
+{
+  "name": "STRUCTURA",
+  "description": "Multi-tenant business operations platform combining CRM, client onboarding, projects, tasks, SOPs, files, chat, scheduling, invoicing, and analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,585 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Manrope", system-ui, -apple-system, sans-serif;
+  --font-sans: "Manrope", system-ui, -apple-system, sans-serif;
+  --font-mono: "Manrope", system-ui, -apple-system, sans-serif;
+
+  --color-brand-ink: #4B0C23;
+  --color-brand-maroon: #6F1634;
+  --color-brand-primary: #A5264F;
+  --color-brand-sand: #D6B08A;
+  --color-brand-soft: #F8F3EC;
+}
+
+:root {
+  --canvas-bg: #FAF7F3;
+  --mist-bg: #F7F1E9;
+  --sidebar-bg: #FFFFFF;
+  --header-bg: rgba(255, 255, 255, 0.92);
+  --card-bg: #FFFFFF;
+  --soft-bg: #FAF6F0;
+  --blush-bg: #F5EFE7;
+  --table-head-bg: #FAF6F0;
+  --border-hairline: #EAE2D9;
+  --border-subtle: #F2ECE4;
+  --text-ink: #2A0815;
+  --text-muted: #66525A;
+  --tick-empty: #EFE8E0;
+  --hatch-stroke: rgba(111, 22, 52, 0.12);
+  --hatch-bg: #FAF5EE;
+
+  --tab-track-bg: #F6F0E8;
+  --drawer-bg: #FFFFFF;
+  --drawer-head-bg: linear-gradient(135deg, #FFFFFF 0%, #FAF4EC 100%);
+  --grad-dark: radial-gradient(60% 80% at 0% 0%, rgba(165, 38, 79, 0.42) 0%, transparent 70%),
+    radial-gradient(55% 75% at 100% 100%, rgba(214, 176, 138, 0.24) 0%, transparent 70%),
+    linear-gradient(155deg, #210510 0%, #3A0A1C 52%, #19040C 100%);
+}
+
+.dark {
+  --canvas-bg: #13040A;
+  --mist-bg: #1A060E;
+  --sidebar-bg: #1C060F;
+  --header-bg: rgba(24, 5, 13, 0.90);
+  --card-bg: #220812;
+  --soft-bg: #2B0B18;
+  --blush-bg: #290A16;
+  --table-head-bg: #2B0B18;
+  --border-hairline: #43182A;
+  --border-subtle: #341120;
+  --text-ink: #F9EFF2;
+  --text-muted: #C9A9B4;
+  --tick-empty: #3A1424;
+  --hatch-stroke: rgba(214, 176, 138, 0.20);
+  --hatch-bg: #2C0B18;
+
+  --tab-track-bg: #290B17;
+  --drawer-bg: #1E0710;
+  --drawer-head-bg: linear-gradient(135deg, #320C1B 0%, #261316 100%);
+  --grad-dark: radial-gradient(60% 80% at 0% 0%, rgba(165, 38, 79, 0.36) 0%, transparent 70%),
+    radial-gradient(55% 75% at 100% 100%, rgba(214, 176, 138, 0.18) 0%, transparent 70%),
+    linear-gradient(155deg, #16030A 0%, #2B0715 55%, #120208 100%);
+}
+
+@layer base {
+  html {
+    font-size: 20px;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    font-family: "Manrope", system-ui, -apple-system, sans-serif;
+    font-optical-sizing: auto;
+    font-weight: 400;
+    font-size: 17.5px;
+    line-height: 1.6;
+    color: var(--text-ink);
+    background-color: var(--canvas-bg);
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    transition: background-color 200ms ease, color 200ms ease;
+  }
+
+  body ::selection {
+    background-color: #A5264F;
+    color: #FFFFFF;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: "Manrope", system-ui, -apple-system, sans-serif;
+    font-optical-sizing: auto;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* GTI Architectural Surfaces */
+.gti-mist {
+  background-color: var(--mist-bg);
+}
+
+.gti-dark-band {
+  background: var(--grad-dark);
+  color: #FFFFFF;
+}
+
+.gti-hero-scrim {
+  background:
+    linear-gradient(90deg, rgba(28, 4, 14, 0.92) 0%, rgba(75, 12, 35, 0.68) 52%, rgba(28, 4, 14, 0.22) 100%),
+    linear-gradient(180deg, rgba(22, 3, 11, 0.55) 0%, transparent 28%, transparent 68%, rgba(22, 3, 11, 0.72) 100%);
+}
+
+.gti-photo-scrim {
+  background: linear-gradient(180deg, rgba(26, 5, 13, 0.08) 0%, rgba(26, 5, 13, 0.32) 48%, rgba(26, 5, 13, 0.88) 100%);
+}
+
+.gti-cta-scrim {
+  background: linear-gradient(95deg, rgba(33, 5, 16, 0.94) 0%, rgba(75, 12, 35, 0.76) 58%, rgba(75, 12, 35, 0.35) 100%);
+}
+
+.bento-card {
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-hairline);
+  border-radius: 1.15rem;
+  box-shadow: 0 2px 10px -4px rgba(42, 8, 21, 0.06);
+}
+
+.dark .bento-card {
+  box-shadow: 0 8px 24px -10px rgba(0, 0, 0, 0.45);
+}
+
+.bento-soft {
+  background-color: var(--soft-bg);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.9rem;
+}
+
+.bento-burgundy {
+  background: var(--grad-dark);
+  border: 1px solid rgba(214, 176, 138, 0.28);
+  border-radius: 1.25rem;
+  color: #FFFFFF;
+  box-shadow: 0 18px 36px -14px rgba(42, 8, 21, 0.38);
+}
+
+.bento-blush {
+  background-color: var(--blush-bg);
+  border: 1px solid var(--border-hairline);
+  border-radius: 1.15rem;
+}
+
+.tab-track {
+  background-color: var(--tab-track-bg);
+  border: 1px solid var(--border-hairline);
+  border-radius: 9999px;
+}
+
+.btn-burgundy {
+  background: linear-gradient(95deg, #4B0C23 0%, #6F1634 55%, #A5264F 100%);
+  color: #FFFFFF;
+  box-shadow: 0 8px 20px -8px rgba(111, 22, 52, 0.48);
+  transition: transform 160ms ease, opacity 160ms ease, box-shadow 160ms ease;
+}
+
+.btn-burgundy:hover {
+  opacity: 0.94;
+  box-shadow: 0 12px 24px -8px rgba(165, 38, 79, 0.52);
+}
+
+/* GTI clean soft active sidebar pill (matches .dash-side button[aria-current=page]) */
+.nav-pill-active {
+  background-color: #FBEAEF;
+  color: #6F1634;
+  font-weight: 600;
+}
+
+.dark .nav-pill-active {
+  background-color: #3C1122;
+  color: #FAD6E2;
+}
+
+.sidebar-surface {
+  background: var(--sidebar-bg);
+  color: #F7F1FF;
+  border-color: var(--border-hairline);
+}
+
+.header-surface {
+  background-color: var(--header-bg);
+  border-color: var(--border-hairline);
+}
+
+.table-head-surface {
+  background-color: var(--table-head-bg);
+  border-color: var(--border-hairline);
+}
+
+.drawer-surface {
+  background-color: var(--drawer-bg);
+  border-color: var(--border-hairline);
+}
+
+.drawer-header-surface {
+  background: var(--drawer-head-bg);
+  border-color: var(--border-hairline);
+}
+
+/* ============================================================================
+   WARM CREAM & PURPLE WORKSPACE ENVIRONMENT (StructuraHQ Dashboard Shell)
+   ============================================================================ */
+.workspace-surface {
+  --canvas-bg: #F1E9E0;
+  --mist-bg: #EBE1D6;
+  --sidebar-bg: #6F1634;
+  --header-bg: rgba(244, 237, 229, 0.92);
+  --card-bg: #FFFDFB;
+  --soft-bg: #F6EFE7;
+  --blush-bg: #F7EBEE;
+  --table-head-bg: #FAF5EF;
+  --border-hairline: #E3D6C9;
+  --border-subtle: #ECE1D6;
+  --text-ink: #2E0B18;
+  --text-muted: #70555E;
+  --tick-empty: #EADFD4;
+  --hatch-stroke: rgba(143, 34, 70, 0.12);
+  --hatch-bg: #F6EFE8;
+  --tab-track-bg: #EAE0D5;
+  --drawer-bg: #FFFDFB;
+  --drawer-head-bg: linear-gradient(135deg, #FFFDFB 0%, #F7EFE6 100%);
+  background-color: var(--canvas-bg);
+  color: var(--text-ink);
+}
+
+.dark .workspace-surface {
+  --canvas-bg: #15070C;
+  --mist-bg: #1B0910;
+  --sidebar-bg: #6F1634;
+  --header-bg: rgba(27, 9, 16, 0.90);
+  --card-bg: #230D16;
+  --soft-bg: #2C121C;
+  --blush-bg: #321320;
+  --table-head-bg: #280F19;
+  --border-hairline: #3E1A28;
+  --border-subtle: #331521;
+  --text-ink: #F8EFF2;
+  --text-muted: #C6A8B2;
+  --tick-empty: #3A1826;
+  --hatch-stroke: rgba(214, 176, 138, 0.16);
+  --hatch-bg: #29101A;
+  --tab-track-bg: #2A101B;
+  --drawer-bg: #210C14;
+  --drawer-head-bg: linear-gradient(135deg, #270F18 0%, #341421 100%);
+  background-color: var(--canvas-bg);
+  color: var(--text-ink);
+}
+
+.workspace-surface .bento-card {
+  box-shadow: 0 2px 14px -6px rgba(46, 11, 24, 0.06);
+}
+
+.dark .workspace-surface .bento-card {
+  box-shadow: 0 10px 28px -12px rgba(0, 0, 0, 0.55);
+}
+
+.workspace-surface .bento-burgundy {
+  background: linear-gradient(135deg, #320B19 0%, #52142B 100%);
+  border: 1px solid rgba(214, 176, 138, 0.28);
+  color: #FFFFFF;
+  box-shadow: 0 18px 34px -14px rgba(46, 11, 24, 0.32);
+}
+
+/* Burgundy gradient active nav pill (automatically tints to custom workspace brand color on higher plans) */
+.workspace-surface .nav-pill-active {
+  background: var(--ws-brand-gradient, linear-gradient(95deg, #4B0C23 0%, #6F1634 55%, #A5264F 100%));
+  color: #FFFFFF;
+  font-weight: 600;
+  box-shadow: 0 8px 20px -8px var(--ws-brand-shadow, rgba(111, 22, 52, 0.48));
+}
+
+.dark .workspace-surface .nav-pill-active {
+  background: var(--ws-brand-gradient, linear-gradient(95deg, #5B102B 0%, #7E1B3D 55%, #B52D59 100%));
+  color: #FFFFFF;
+  box-shadow: 0 10px 22px -8px rgba(0, 0, 0, 0.55);
+}
+
+/* Clean soft tinted section boxes (light sage green, apricot orange, soft rose/red, light purple, warm cream) */
+.section-sage {
+  background-color: #EEF8F2;
+  border: 1px solid #CFE8D9;
+  border-radius: 1.25rem;
+}
+
+.dark .section-sage {
+  background-color: #13251C;
+  border-color: #244735;
+}
+
+.section-apricot {
+  background-color: #FEF4E8;
+  border: 1px solid #F3DAC0;
+  border-radius: 1.25rem;
+}
+
+.dark .section-apricot {
+  background-color: #291B11;
+  border-color: #4D321E;
+}
+
+.section-rose {
+  background-color: #FDF0F3;
+  border: 1px solid #F1D0DA;
+  border-radius: 1.25rem;
+}
+
+.dark .section-rose {
+  background-color: #2D121D;
+  border-color: #532236;
+}
+
+.section-lavender {
+  background-color: #F4F0FD;
+  border: 1px solid #DFD5F6;
+  border-radius: 1.25rem;
+}
+
+.dark .section-lavender {
+  background-color: #1F1532;
+  border-color: #3C2A5D;
+}
+
+.workspace-summary-card {
+  background-color: #FFFFFF;
+  border: 1px solid var(--border-hairline);
+  border-radius: 1.25rem;
+  box-shadow: 0 2px 10px -4px rgba(42, 8, 21, 0.08);
+}
+
+.dark .workspace-summary-card {
+  background-color: #230D16;
+  border-color: #441D2D;
+}
+
+.section-cream {
+  background-color: #FAF5EE;
+  border: 1px solid #E7DACA;
+  border-radius: 1.25rem;
+}
+
+.dark .section-cream {
+  background-color: #251119;
+  border-color: #411E2C;
+}
+
+/* Primary action buttons respect workspace custom brand color on higher plans */
+.btn-ink,
+.workspace-surface .btn-burgundy {
+  background: var(--ws-brand-gradient, linear-gradient(95deg, #4B0C23 0%, #6F1634 55%, #A5264F 100%));
+  color: #FFFDFB;
+  box-shadow: 0 8px 18px -8px var(--ws-brand-shadow, rgba(111, 22, 52, 0.42));
+  transition: transform 150ms ease, opacity 150ms ease, box-shadow 150ms ease;
+}
+
+.btn-ink:hover,
+.workspace-surface .btn-burgundy:hover {
+  opacity: 0.94;
+  box-shadow: 0 12px 24px -8px var(--ws-brand-shadow, rgba(165, 38, 79, 0.48));
+}
+
+.dark .btn-ink,
+.dark .workspace-surface .btn-burgundy {
+  background: var(--ws-brand-gradient, linear-gradient(95deg, #6F1634 0%, #9E244D 100%));
+  color: #FFFFFF;
+  box-shadow: 0 6px 18px -6px rgba(0, 0, 0, 0.45);
+}
+
+.dark .btn-ink:hover,
+.dark .workspace-surface .btn-burgundy:hover {
+  opacity: 0.94;
+}
+
+.workspace-surface .input-surface {
+  background-color: #FFFDFB;
+  border: 1px solid #DFD1C4;
+  color: #2E0B18;
+}
+
+.workspace-surface .input-surface:focus {
+  border-color: var(--ws-brand-primary, #8F2246);
+  box-shadow: 0 0 0 3px rgba(143, 34, 70, 0.12);
+}
+
+.dark .workspace-surface .input-surface {
+  background-color: #1D0A12;
+  border-color: #421C2B;
+  color: #F8EFF2;
+}
+
+.dark .workspace-surface .input-surface:focus {
+  border-color: #D6B08A;
+  box-shadow: 0 0 0 3px rgba(214, 176, 138, 0.16);
+}
+
+/* GTI Ticker & Marquee Motion */
+@keyframes gtiMarq {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes gtiSlowZoom {
+  from {
+    transform: scale(1.07);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+.gti-ticker-track {
+  display: flex;
+  gap: 3rem;
+  width: max-content;
+  animation: gtiMarq 42s linear infinite;
+}
+
+.gti-ticker-wrap:hover .gti-ticker-track {
+  animation-play-state: paused;
+}
+
+.gti-marquee-row {
+  display: flex;
+  gap: 0.875rem;
+  width: max-content;
+  animation: gtiMarq 54s linear infinite;
+}
+
+.gti-marquee-row.rev {
+  animation-direction: reverse;
+}
+
+.gti-hero-img {
+  animation: gtiSlowZoom 14s ease-out forwards;
+}
+
+.gti-mask-fade {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+}
+
+@keyframes drawerSlideIn {
+  from {
+    opacity: 0;
+    transform: translate3d(16px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes sheetSlideUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.drawer-panel {
+  animation: sheetSlideUp 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (min-width: 640px) {
+  .drawer-panel {
+    animation: drawerSlideIn 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gti-ticker-track,
+  .gti-marquee-row,
+  .gti-hero-img {
+    animation: none !important;
+  }
+}
+
+.hatched-bar {
+  background-color: var(--hatch-bg);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--hatch-stroke),
+    var(--hatch-stroke) 3px,
+    transparent 3px,
+    transparent 7px
+  );
+}
+
+.input-surface {
+  background-color: #FFFFFF;
+  border: 1px solid #DFCED3;
+  color: #2A0815;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.input-surface:focus {
+  outline: none;
+  border-color: #A5264F;
+  box-shadow: 0 0 0 3px rgba(165, 38, 79, 0.14);
+}
+
+.dark .input-surface {
+  background-color: #19050D;
+  border-color: #4D1D30;
+  color: #F9EFF2;
+}
+
+.dark .input-surface:focus {
+  border-color: #D6B08A;
+  box-shadow: 0 0 0 3px rgba(214, 176, 138, 0.16);
+}
+
+.input-surface::placeholder {
+  color: #8C6D77;
+}
+
+.dark .input-surface::placeholder {
+  color: #A98391;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}
+
+/* ============================================================================
+   NATIVE MOBILE APP FEEL & SAFE-AREA PWA CHROME
+   ============================================================================ */
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+.mobile-app-dock {
+  background: rgba(255, 253, 251, 0.92);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: 0 -8px 28px -12px rgba(46, 11, 24, 0.16);
+}
+
+.dark .mobile-app-dock {
+  background: rgba(27, 9, 16, 0.92);
+  box-shadow: 0 -10px 30px -10px rgba(0, 0, 0, 0.6);
+}
+
+@media (display-mode: standalone) {
+  body {
+    overscroll-behavior-y: contain;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+

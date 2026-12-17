@@ -1,0 +1,877 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Activity,
+  Building2,
+  Check,
+  Lock,
+  Palette,
+  Plus,
+  RotateCcw,
+  ShieldCheck,
+  Sparkles,
+  Upload,
+  Users,
+} from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import { apiRequest } from '../../lib/api';
+import type {
+  AuditLog,
+  PermissionKey,
+  PricingPlan,
+  Profile,
+  RoleDefinition,
+  WorkspaceMember,
+} from '../../types/database';
+import {
+  BentoKpiRow,
+  OptionPills,
+  SegmentedTabs,
+  SlideOverDrawer,
+  type BentoKpiItem,
+} from '../ui/StructuraMark';
+import { PaystackCheckoutModal, type PaystackCheckoutTarget } from './PaystackCheckoutModal';
+
+const BRAND_SWATCHES = [
+  { name: 'Burgundy', hex: '#6F1634' },
+  { name: 'Forest', hex: '#14532D' },
+  { name: 'Royal Indigo', hex: '#3730A3' },
+  { name: 'Terracotta', hex: '#9A3412' },
+  { name: 'Midnight Slate', hex: '#1E293B' },
+  { name: 'Imperial Plum', hex: '#6B21A8' },
+];
+
+const ALL_PERMISSIONS: { key: PermissionKey; label: string }[] = [
+  { key: 'clients.read', label: 'View Clients' },
+  { key: 'clients.write', label: 'Edit Clients' },
+  { key: 'projects.read', label: 'View Projects' },
+  { key: 'projects.write', label: 'Edit Projects' },
+  { key: 'tasks.read', label: 'View Tasks' },
+  { key: 'tasks.write', label: 'Edit Tasks' },
+  { key: 'files.read', label: 'View Files' },
+  { key: 'files.write', label: 'Upload Files' },
+  { key: 'sops.read', label: 'View SOPs' },
+  { key: 'sops.write', label: 'Edit SOPs' },
+  { key: 'chat.read', label: 'Read Chat' },
+  { key: 'chat.write', label: 'Post Chat' },
+  { key: 'crm.read', label: 'View Pipeline' },
+  { key: 'crm.write', label: 'Edit Pipeline' },
+  { key: 'invoices.read', label: 'View Invoices' },
+  { key: 'invoices.write', label: 'Create Invoices' },
+  { key: 'billing.read', label: 'Billing' },
+  { key: 'analytics.read', label: 'Analytics' },
+  { key: 'reports.read', label: 'Export CSV' },
+  { key: 'users.manage', label: 'Manage Team' },
+  { key: 'settings.manage', label: 'Settings' },
+  { key: 'audit.read', label: 'Audit Logs' },
+];
+
+interface AdminOverviewResponse {
+  members: (WorkspaceMember & { profile?: Profile })[];
+  roles: RoleDefinition[];
+  auditLogs: AuditLog[];
+}
+
+export function AdminSettingsModule() {
+  const { session, can, hasFeature, refreshSession } = useAuth();
+  const wsId = session?.activeWorkspace.id;
+
+  const [tab, setTab] = useState<'brand' | 'team' | 'audit' | 'profile'>('brand');
+  const [adminData, setAdminData] = useState<AdminOverviewResponse | null>(null);
+  const [plans, setPlans] = useState<PricingPlan[]>([]);
+  const [checkoutTarget, setCheckoutTarget] = useState<PaystackCheckoutTarget | null>(null);
+
+  const [wsForm, setWsForm] = useState({
+    name: session?.activeWorkspace.name || '',
+    industry: session?.activeWorkspace.industry || '',
+    website: session?.activeWorkspace.website || '',
+    billingEmail: session?.activeWorkspace.billingEmail || '',
+    address: session?.activeWorkspace.address || '',
+    brandColor: session?.activeWorkspace.brandColor || '#6F1634',
+    logoUrl: session?.activeWorkspace.logoUrl || '',
+  });
+  const [profileForm, setProfileForm] = useState({
+    fullName: session?.user.fullName || '',
+    jobTitle: session?.user.jobTitle || '',
+    phone: session?.user.phone || '',
+    timezone: session?.user.timezone || 'Africa/Lagos',
+  });
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const [showInvite, setShowInvite] = useState(false);
+  const [inviteForm, setInviteForm] = useState({
+    fullName: '',
+    email: '',
+    jobTitle: 'Operations Consultant',
+    roleKey: 'member' as 'admin' | 'member' | 'client',
+  });
+
+  const [showNewRole, setShowNewRole] = useState(false);
+  const [roleForm, setRoleForm] = useState<{
+    name: string;
+    description: string;
+    permissions: PermissionKey[];
+  }>({
+    name: '',
+    description: '',
+    permissions: ['clients.read', 'projects.read', 'tasks.read', 'tasks.write'],
+  });
+
+  const canCustomBrand = hasFeature('customBranding');
+  const canCustomRoles = hasFeature('customRoles');
+
+  const load = async () => {
+    if (!wsId || session?.activeMembership.roleKey === 'client') return;
+    const [ov, bRes] = await Promise.all([
+      apiRequest<AdminOverviewResponse>('/api/admin/overview', {}, wsId),
+      apiRequest<{ plans: PricingPlan[] }>('/api/billing', {}, wsId),
+    ]);
+    setAdminData(ov);
+    setPlans(bRes.plans.filter((p) => p.isActive));
+  };
+
+  useEffect(() => {
+    setWsForm({
+      name: session?.activeWorkspace.name || '',
+      industry: session?.activeWorkspace.industry || '',
+      website: session?.activeWorkspace.website || '',
+      billingEmail: session?.activeWorkspace.billingEmail || '',
+      address: session?.activeWorkspace.address || '',
+      brandColor: session?.activeWorkspace.brandColor || '#6F1634',
+      logoUrl: session?.activeWorkspace.logoUrl || '',
+    });
+    setProfileForm({
+      fullName: session?.user.fullName || '',
+      jobTitle: session?.user.jobTitle || '',
+      phone: session?.user.phone || '',
+      timezone: session?.user.timezone || 'Africa/Lagos',
+    });
+    void load();
+  }, [wsId, session?.activeWorkspace.brandColor, session?.activeWorkspace.logoUrl]);
+
+  const handleWorkspaceLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      setErrorMsg('Upload a PNG, JPG, or WebP logo.');
+      return;
+    }
+    if (file.size > 1.5 * 1024 * 1024) {
+      setErrorMsg('Logo must be under 1.5MB.');
+      return;
+    }
+    setErrorMsg(null);
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setWsForm((prev) => ({ ...prev, logoUrl: reader.result as string }));
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveWorkspace = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!wsId) return;
+    setErrorMsg(null);
+    setSavedMsg(null);
+    try {
+      const payload: Record<string, string> = {
+        name: wsForm.name,
+        industry: wsForm.industry,
+        website: wsForm.website,
+        billingEmail: wsForm.billingEmail,
+        address: wsForm.address,
+      };
+      if (canCustomBrand) {
+        payload.brandColor = wsForm.brandColor;
+        payload.logoUrl = wsForm.logoUrl;
+      }
+      await apiRequest(
+        '/api/workspaces/current',
+        { method: 'PATCH', body: JSON.stringify(payload) },
+        wsId
+      );
+      await refreshSession();
+      setSavedMsg('Company settings & branding saved.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to save settings.');
+    }
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!wsId) return;
+    setErrorMsg(null);
+    await apiRequest('/api/auth/profile', { method: 'PATCH', body: JSON.stringify(profileForm) }, wsId);
+    await refreshSession();
+    setSavedMsg('Profile updated.');
+  };
+
+  const handleInviteMember = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!wsId) return;
+    await apiRequest('/api/admin/members', { method: 'POST', body: JSON.stringify(inviteForm) }, wsId);
+    setShowInvite(false);
+    setInviteForm({ fullName: '', email: '', jobTitle: 'Operations Consultant', roleKey: 'member' });
+    await load();
+  };
+
+  const handleToggleMemberStatus = async (m: WorkspaceMember) => {
+    if (!wsId) return;
+    const nextStatus = m.status === 'active' ? 'deactivated' : 'active';
+    await apiRequest(
+      `/api/admin/members/${m.id}`,
+      { method: 'PATCH', body: JSON.stringify({ status: nextStatus }) },
+      wsId
+    );
+    await load();
+  };
+
+  const handleCreateRole = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!wsId) return;
+    await apiRequest('/api/admin/roles', { method: 'POST', body: JSON.stringify(roleForm) }, wsId);
+    setShowNewRole(false);
+    setRoleForm({ name: '', description: '', permissions: ['clients.read', 'projects.read'] });
+    await load();
+  };
+
+  const triggerPlanUpgrade = (planId: 'plan_operations' | 'plan_enterprise') => {
+    const target = plans.find((p) => p.id === planId);
+    if (!target) return;
+    setCheckoutTarget({
+      purpose: 'subscription_upgrade',
+      title: `Upgrade to ${target.name}`,
+      subtitle: 'Unlock immediately via Paystack',
+      amount: target.monthlyPrice,
+      planId: target.id,
+      billingCycle: 'monthly',
+    });
+  };
+
+  const activeMembers = adminData?.members.filter((m) => m.status === 'active').length ?? 0;
+  const totalMembers = adminData?.members.length ?? 0;
+
+  const kpis: BentoKpiItem[] = [
+    {
+      label: 'Team Members',
+      value: totalMembers || '—',
+      leftLabel: 'Active',
+      leftVal: activeMembers,
+      rightLabel: 'Roles',
+      rightVal: adminData?.roles.length ?? 0,
+      ratio: 0.85,
+      color: '#15803D',
+      icon: Users,
+      tone: 'sage',
+    },
+    {
+      label: 'Brand Theme',
+      value: canCustomBrand ? wsForm.brandColor.toUpperCase() : 'Default',
+      leftLabel: 'Access',
+      leftVal: canCustomBrand ? 'Custom' : 'Growth+',
+      rightLabel: 'Logo',
+      rightVal: wsForm.logoUrl ? 'Set' : 'Default',
+      ratio: 0.9,
+      color: '#6D28D9',
+      icon: Palette,
+      tone: 'lavender',
+    },
+    {
+      label: 'RBAC Roles',
+      value: adminData?.roles.length ?? '—',
+      leftLabel: 'Custom',
+      leftVal: canCustomRoles ? 'Unlocked' : 'Scale',
+      rightLabel: 'Mode',
+      rightVal: 'Active',
+      ratio: 0.8,
+      color: '#B45309',
+      icon: ShieldCheck,
+      tone: 'sand',
+    },
+    {
+      label: 'Audit Events',
+      value: adminData?.auditLogs.length ?? '—',
+      leftLabel: 'Tracked',
+      leftVal: 'Live',
+      rightLabel: 'Scope',
+      rightVal: 'Tenant',
+      ratio: 0.8,
+      color: '#A5264F',
+      icon: Activity,
+      tone: 'rose',
+    },
+  ];
+
+  const togglePermission = (perm: PermissionKey) => {
+    setRoleForm((prev) => ({
+      ...prev,
+      permissions: prev.permissions.includes(perm)
+        ? prev.permissions.filter((p) => p !== perm)
+        : [...prev.permissions, perm],
+    }));
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <h1 className="text-2xl sm:text-3xl font-semibold text-[#2E0B18] dark:text-[#F8EFF2]">
+          Settings
+        </h1>
+        <SegmentedTabs
+          value={tab}
+          onChange={(next) => {
+            setSavedMsg(null);
+            setErrorMsg(null);
+            setTab(next);
+          }}
+          items={[
+            { value: 'brand', label: 'Brand & Company', tone: 'lavender' },
+            { value: 'team', label: 'Team & Roles', tone: 'sage' },
+            { value: 'audit', label: 'Activity', tone: 'sand' },
+            { value: 'profile', label: 'Profile', tone: 'rose' },
+          ]}
+        />
+      </div>
+
+      <BentoKpiRow items={kpis} />
+
+      {savedMsg && (
+        <div className="px-5 py-3.5 section-sage text-[#15803D] dark:text-[#92E3B5] text-sm font-semibold inline-flex items-center gap-2">
+          <Check className="w-4 h-4" />
+          <span>{savedMsg}</span>
+        </div>
+      )}
+
+      {errorMsg && (
+        <div className="px-5 py-3.5 section-rose text-[#9F1F44] dark:text-[#F4B8CA] text-sm font-medium">
+          {errorMsg}
+        </div>
+      )}
+
+      {/* TAB 1: BRAND & COMPANY */}
+      {tab === 'brand' && (
+        <form onSubmit={handleSaveWorkspace} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Custom Branding Card (Higher Plans Only) */}
+          <div className="lg:col-span-5 section-lavender p-6 sm:p-7 space-y-5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-3">
+                <span className="w-10 h-10 rounded-xl bg-[#EAE2FB] dark:bg-[#2C1D4A] text-[#6D28D9] dark:text-[#D7C4FA] flex items-center justify-center">
+                  <Palette className="w-5 h-5" />
+                </span>
+                <div>
+                  <h2 className="text-base font-semibold">Custom Brand &amp; Logo</h2>
+                  <p className="text-xs text-[#6C525B] dark:text-[#C6A8B2]">
+                    Growth &amp; Scale plans
+                  </p>
+                </div>
+              </div>
+              {!canCustomBrand && <Lock className="w-4 h-4 text-[#6D28D9] dark:text-[#D7C4FA]" />}
+            </div>
+
+            {canCustomBrand ? (
+              <div className="space-y-5">
+                {/* Color Swatches */}
+                <div className="space-y-2.5">
+                  <label className="block text-xs font-semibold">Brand Color</label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {BRAND_SWATCHES.map((sw) => {
+                      const active = wsForm.brandColor.toLowerCase() === sw.hex.toLowerCase();
+                      return (
+                        <button
+                          key={sw.hex}
+                          type="button"
+                          onClick={() => setWsForm({ ...wsForm, brandColor: sw.hex })}
+                          className={`px-3 py-2 rounded-xl border bg-[#FFFDFB] dark:bg-[#231438] flex items-center gap-2 text-xs font-medium transition-all ${
+                            active
+                              ? 'border-[#2E0B18] dark:border-white ring-2 ring-black/10'
+                              : 'border-[#DFD5F6] dark:border-[#3D2A63]'
+                          }`}
+                        >
+                          <span
+                            className="w-4 h-4 rounded-full shrink-0 border border-black/10"
+                            style={{ backgroundColor: sw.hex }}
+                          />
+                          <span className="truncate">{sw.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="flex items-center gap-2.5 pt-1">
+                    <input
+                      type="color"
+                      value={wsForm.brandColor}
+                      onChange={(e) => setWsForm({ ...wsForm, brandColor: e.target.value })}
+                      className="w-10 h-10 rounded-xl cursor-pointer border border-[#DFD5F6] bg-transparent p-0.5"
+                      aria-label="Custom hex color picker"
+                    />
+                    <input
+                      value={wsForm.brandColor}
+                      onChange={(e) => setWsForm({ ...wsForm, brandColor: e.target.value })}
+                      className="flex-1 px-3 py-2 text-xs font-semibold uppercase rounded-xl input-surface"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setWsForm({ ...wsForm, brandColor: '#6F1634' })}
+                      className="p-2 rounded-xl bento-soft"
+                      title="Reset to default burgundy"
+                    >
+                      <RotateCcw className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Custom Logo Upload */}
+                <div className="space-y-2.5">
+                  <label className="block text-xs font-semibold">Company Logo</label>
+                  <div className="p-4 rounded-2xl bg-[#FFFDFB] dark:bg-[#231438] border border-dashed border-[#CDBDF2] dark:border-[#49327A] flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      {wsForm.logoUrl ? (
+                        <img
+                          src={wsForm.logoUrl}
+                          alt="Workspace logo"
+                          className="w-11 h-11 rounded-xl object-contain bg-white border border-[#E3D6C9] p-1 shrink-0"
+                        />
+                      ) : (
+                        <span className="w-11 h-11 rounded-xl bg-[#F4F0FD] dark:bg-[#2E1E4E] text-[#6D28D9] dark:text-[#D7C4FA] flex items-center justify-center shrink-0">
+                          <Building2 className="w-5 h-5" />
+                        </span>
+                      )}
+                      <span className="text-xs text-[#6C525B] dark:text-[#C6A8B2] truncate">
+                        {wsForm.logoUrl ? 'Custom logo active' : 'Using default logo'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <label className="px-3 py-1.5 text-xs font-semibold btn-burgundy rounded-full cursor-pointer inline-flex items-center gap-1">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Upload</span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          onChange={handleWorkspaceLogoUpload}
+                          className="hidden"
+                        />
+                      </label>
+                      {wsForm.logoUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setWsForm({ ...wsForm, logoUrl: '' })}
+                          className="px-2.5 py-1.5 text-xs font-semibold bento-soft rounded-full"
+                        >
+                          Reset
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="p-5 rounded-2xl bg-[#FFFDFB]/85 dark:bg-[#231438] border border-[#E1D5F4] dark:border-[#3E2A63] space-y-3">
+                <p className="text-sm font-semibold">Custom Brand Colors &amp; Logo</p>
+                <p className="text-xs text-[#6C525B] dark:text-[#C6A8B2]">
+                  Upgrade to Growth to customize your workspace theme color and display your company logo in the menu.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => triggerPlanUpgrade('plan_operations')}
+                  className="w-full py-2.5 text-xs font-semibold btn-burgundy rounded-full inline-flex items-center justify-center gap-1.5"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Upgrade to Growth via Paystack</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Right: Company Details */}
+          <div className="lg:col-span-7 bento-card p-6 sm:p-7 space-y-4">
+            <h2 className="text-base font-semibold">Company Information</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">Company Name</label>
+                <input
+                  disabled={!can('settings.manage')}
+                  value={wsForm.name}
+                  onChange={(e) => setWsForm({ ...wsForm, name: e.target.value })}
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl input-surface"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">Industry</label>
+                <input
+                  disabled={!can('settings.manage')}
+                  value={wsForm.industry}
+                  onChange={(e) => setWsForm({ ...wsForm, industry: e.target.value })}
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl input-surface"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">Website</label>
+                <input
+                  disabled={!can('settings.manage')}
+                  value={wsForm.website}
+                  onChange={(e) => setWsForm({ ...wsForm, website: e.target.value })}
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl input-surface"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">Billing Email</label>
+                <input
+                  disabled={!can('settings.manage')}
+                  value={wsForm.billingEmail}
+                  onChange={(e) => setWsForm({ ...wsForm, billingEmail: e.target.value })}
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl input-surface"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1.5">Address</label>
+              <input
+                disabled={!can('settings.manage')}
+                value={wsForm.address}
+                onChange={(e) => setWsForm({ ...wsForm, address: e.target.value })}
+                className="w-full px-3.5 py-2.5 text-sm rounded-xl input-surface"
+              />
+            </div>
+            {can('settings.manage') && (
+              <div className="pt-2 flex justify-end">
+                <button type="submit" className="px-6 py-2.5 text-sm font-semibold btn-burgundy rounded-full">
+                  Save Changes
+                </button>
+              </div>
+            )}
+          </div>
+        </form>
+      )}
+
+      {/* TAB 2: TEAM & ROLES */}
+      {tab === 'team' && adminData && (
+        <div className="space-y-6">
+          <div className="bento-card overflow-hidden">
+            <div className="px-6 py-4 border-b border-[#E6D9CC] dark:border-[#3E1A28] flex items-center justify-between gap-3">
+              <h2 className="text-base font-semibold">Team Members ({adminData.members.length})</h2>
+              {can('users.manage') && (
+                <button
+                  type="button"
+                  onClick={() => setShowInvite(true)}
+                  className="px-4 py-2 text-xs sm:text-sm font-semibold btn-burgundy rounded-full inline-flex items-center gap-1.5"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Invite</span>
+                </button>
+              )}
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="table-head-surface border-b text-left text-xs text-[#70555E] dark:text-[#C2A4AE]">
+                  <tr>
+                    <th className="py-3 px-6 font-semibold">Member</th>
+                    <th className="py-3 px-6 font-semibold">Role</th>
+                    <th className="hidden sm:table-cell py-3 px-6 font-semibold">Status</th>
+                    <th className="py-3 px-6 font-semibold text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#ECE1D6] dark:divide-[#3B1826]">
+                  {adminData.members.map((m) => (
+                    <tr key={m.id} className="hover:bg-[#FAF5EE] dark:hover:bg-[#2C101B]">
+                      <td className="py-3.5 px-6">
+                        <p className="font-semibold">{m.profile?.fullName}</p>
+                        <p className="text-xs text-[#70555E] dark:text-[#C2A4AE]">{m.profile?.email}</p>
+                      </td>
+                      <td className="py-3.5 px-6 capitalize font-semibold text-[#6F1634] dark:text-[#E6C5A3]">
+                        {m.roleKey}
+                      </td>
+                      <td className="hidden sm:table-cell py-3.5 px-6 capitalize text-xs">
+                        {m.status}
+                      </td>
+                      <td className="py-3.5 px-6 text-right">
+                        {can('users.manage') && m.userId !== session?.user.id && (
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleMemberStatus(m)}
+                            className="text-xs font-semibold text-[#8F2246] dark:text-[#D6B08A] hover:underline"
+                          >
+                            {m.status === 'active' ? 'Deactivate' : 'Reactivate'}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="bento-card p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-base font-semibold">Roles ({adminData.roles.length})</h2>
+              {can('users.manage') &&
+                (canCustomRoles ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowNewRole(true)}
+                    className="px-4 py-2 text-xs font-semibold btn-burgundy rounded-full inline-flex items-center gap-1.5"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>New Role</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => triggerPlanUpgrade('plan_enterprise')}
+                    className="px-4 py-2 text-xs font-semibold section-lavender text-[#5B3CA6] dark:text-[#D9CCFA] rounded-full inline-flex items-center gap-1.5"
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>Unlock Custom Roles (Scale)</span>
+                  </button>
+                ))}
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {adminData.roles.map((r, idx) => (
+                <div
+                  key={r.id}
+                  className={`${
+                    idx % 3 === 0 ? 'section-sage' : idx % 3 === 1 ? 'section-apricot' : 'section-lavender'
+                  } p-5`}
+                >
+                  <p className="font-semibold text-sm">{r.name}</p>
+                  <p className="text-xs text-[#6C525B] dark:text-[#C6A8B2] mt-1">{r.description}</p>
+                  <p className="mt-3 text-xs font-semibold text-[#6F1634] dark:text-[#E6C5A3]">
+                    {r.permissions.length} permissions
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: ACTIVITY */}
+      {tab === 'audit' && adminData && (
+        <div className="bento-card overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="table-head-surface border-b text-left text-xs text-[#70555E] dark:text-[#C2A4AE]">
+              <tr>
+                <th className="py-3.5 px-6 font-semibold">Time</th>
+                <th className="py-3.5 px-6 font-semibold">Actor</th>
+                <th className="py-3.5 px-6 font-semibold">Action</th>
+                <th className="py-3.5 px-6 font-semibold">Target</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#ECE1D6] dark:divide-[#3B1826]">
+              {adminData.auditLogs.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="py-8 text-center text-xs text-[#70555E] dark:text-[#C2A4AE]">
+                    No activity recorded yet.
+                  </td>
+                </tr>
+              ) : (
+                adminData.auditLogs.map((log) => (
+                  <tr key={log.id}>
+                    <td className="py-3.5 px-6 text-xs text-[#70555E] dark:text-[#C2A4AE] tabular-nums">
+                      {log.createdAt.slice(0, 16).replace('T', ' ')}
+                    </td>
+                    <td className="py-3.5 px-6">{log.actorEmail}</td>
+                    <td className="py-3.5 px-6 text-xs font-semibold text-[#6F1634] dark:text-[#E6C5A3]">
+                      {log.action}
+                    </td>
+                    <td className="py-3.5 px-6 text-xs text-[#70555E] dark:text-[#C2A4AE]">
+                      {log.resourceType}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* TAB 4: PROFILE */}
+      {tab === 'profile' && (
+        <form onSubmit={handleSaveProfile} className="bento-card p-6 sm:p-7 max-w-xl space-y-4">
+          <h2 className="text-base font-semibold">My Account</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold mb-1.5">Full Name</label>
+              <input
+                required
+                value={profileForm.fullName}
+                onChange={(e) => setProfileForm({ ...profileForm, fullName: e.target.value })}
+                className="w-full px-3.5 py-2.5 text-sm rounded-xl input-surface"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1.5">Job Title</label>
+              <input
+                value={profileForm.jobTitle}
+                onChange={(e) => setProfileForm({ ...profileForm, jobTitle: e.target.value })}
+                className="w-full px-3.5 py-2.5 text-sm rounded-xl input-surface"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1.5">Phone</label>
+              <input
+                value={profileForm.phone}
+                onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
+                className="w-full px-3.5 py-2.5 text-sm rounded-xl input-surface"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1.5">Timezone</label>
+              <input
+                value={profileForm.timezone}
+                onChange={(e) => setProfileForm({ ...profileForm, timezone: e.target.value })}
+                className="w-full px-3.5 py-2.5 text-sm rounded-xl input-surface"
+              />
+            </div>
+          </div>
+          <button type="submit" className="px-6 py-2.5 text-sm font-semibold btn-burgundy rounded-full">
+            Save Profile
+          </button>
+        </form>
+      )}
+
+      {/* INVITE MEMBER DRAWER */}
+      <SlideOverDrawer
+        open={showInvite}
+        onClose={() => setShowInvite(false)}
+        title="Invite Member"
+        icon={Users}
+        tone="sage"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setShowInvite(false)}
+              className="px-4 py-2 text-sm font-semibold bento-soft rounded-full"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="invite-member-form"
+              className="px-5 py-2 text-sm font-semibold btn-burgundy rounded-full"
+            >
+              Add Member
+            </button>
+          </div>
+        }
+      >
+        <form id="invite-member-form" onSubmit={handleInviteMember} className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold mb-1.5">Full Name</label>
+            <input
+              required
+              value={inviteForm.fullName}
+              onChange={(e) => setInviteForm({ ...inviteForm, fullName: e.target.value })}
+              className="w-full px-3.5 py-2.5 text-sm rounded-xl input-surface"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1.5">Work Email</label>
+            <input
+              type="email"
+              required
+              value={inviteForm.email}
+              onChange={(e) => setInviteForm({ ...inviteForm, email: e.target.value })}
+              className="w-full px-3.5 py-2.5 text-sm rounded-xl input-surface"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1.5">Role</label>
+            <OptionPills
+              value={inviteForm.roleKey}
+              onChange={(roleKey) => setInviteForm({ ...inviteForm, roleKey })}
+              columns={3}
+              items={[
+                { value: 'member', label: 'Member', tone: 'sage' },
+                { value: 'admin', label: 'Admin', tone: 'rose' },
+                { value: 'client', label: 'Client', tone: 'lavender' },
+              ]}
+            />
+          </div>
+        </form>
+      </SlideOverDrawer>
+
+      {/* CUSTOM ROLE DRAWER */}
+      <SlideOverDrawer
+        open={showNewRole}
+        onClose={() => setShowNewRole(false)}
+        title="New Custom Role"
+        icon={ShieldCheck}
+        tone="lavender"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setShowNewRole(false)}
+              className="px-4 py-2 text-sm font-semibold bento-soft rounded-full"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="new-role-form"
+              className="px-5 py-2 text-sm font-semibold btn-burgundy rounded-full"
+            >
+              Create Role
+            </button>
+          </div>
+        }
+      >
+        <form id="new-role-form" onSubmit={handleCreateRole} className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold mb-1.5">Role Name</label>
+            <input
+              required
+              value={roleForm.name}
+              onChange={(e) => setRoleForm({ ...roleForm, name: e.target.value })}
+              placeholder="Finance Manager"
+              className="w-full px-3.5 py-2.5 text-sm rounded-xl input-surface"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1.5">Description</label>
+            <input
+              value={roleForm.description}
+              onChange={(e) => setRoleForm({ ...roleForm, description: e.target.value })}
+              className="w-full px-3.5 py-2.5 text-sm rounded-xl input-surface"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-2">Permissions</label>
+            <div className="flex flex-wrap gap-1.5">
+              {ALL_PERMISSIONS.map((p) => {
+                const active = roleForm.permissions.includes(p.key);
+                return (
+                  <button
+                    key={p.key}
+                    type="button"
+                    onClick={() => togglePermission(p.key)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                      active
+                        ? 'section-lavender text-[#5B3CA6] dark:text-[#D9CCFA]'
+                        : 'input-surface text-[#70555E]'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </form>
+      </SlideOverDrawer>
+
+      <PaystackCheckoutModal
+        open={Boolean(checkoutTarget)}
+        target={checkoutTarget}
+        onClose={() => setCheckoutTarget(null)}
+        onSuccess={async () => {
+          await load();
+        }}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,1396 @@
+{
+  "schemaVersion": 3,
+  "profiles": [
+    {
+      "id": "usr_superadmin",
+      "email": "superadmin@structura.ng",
+      "fullName": "Adebanjo Okafor",
+      "avatarUrl": "/src/assets/images/avatar_admin_user_1795368211943.jpg",
+      "jobTitle": "Platform SuperAdmin · STRUCTURA SaaS",
+      "phone": "+234 803 400 1000",
+      "timezone": "Africa/Lagos",
+      "platformRole": "superadmin",
+      "isActive": true,
+      "createdAt": "2026-01-01T08:00:00.000Z"
+    },
+    {
+      "id": "usr_admin_amaka",
+      "email": "amaka@zuriadvisory.ng",
+      "fullName": "Amaka Nwosu",
+      "avatarUrl": "/src/assets/images/avatar_admin_user_1795368211943.jpg",
+      "jobTitle": "Managing Partner, Zuri & Co Advisory",
+      "phone": "+234 809 555 0142",
+      "timezone": "Africa/Lagos",
+      "platformRole": "user",
+      "isActive": true,
+      "createdAt": "2026-01-12T10:00:00.000Z"
+    },
+    {
+      "id": "usr_member_tunde",
+      "email": "tunde@zuriadvisory.ng",
+      "fullName": "Tunde Bakare",
+      "avatarUrl": "/src/assets/images/avatar_team_member_1795368211947.jpg",
+      "jobTitle": "Director of Client Delivery",
+      "phone": "+234 802 555 0188",
+      "timezone": "Africa/Lagos",
+      "platformRole": "user",
+      "isActive": true,
+      "createdAt": "2026-02-04T11:30:00.000Z"
+    },
+    {
+      "id": "usr_client_chidinma",
+      "email": "chidinma@payflow.ng",
+      "fullName": "Chidinma Eze",
+      "avatarUrl": "/src/assets/images/avatar_client_exec_1795368212225.jpg",
+      "jobTitle": "VP of Operations, PayFlow Nigeria",
+      "phone": "+234 818 555 0193",
+      "timezone": "Africa/Lagos",
+      "platformRole": "user",
+      "isActive": true,
+      "createdAt": "2026-06-15T14:00:00.000Z"
+    },
+    {
+      "id": "usr_kestrel_ifeoma",
+      "email": "ifeoma@kestrelbuilt.ng",
+      "fullName": "Ifeoma Adesina",
+      "avatarUrl": "/src/assets/images/avatar_team_member_1795368211947.jpg",
+      "jobTitle": "Principal Architect, Kestrel Built Studio",
+      "phone": "+234 805 555 0174",
+      "timezone": "Africa/Lagos",
+      "platformRole": "user",
+      "isActive": true,
+      "createdAt": "2026-04-01T09:00:00.000Z"
+    },
+    {
+      "id": "usr_f2a07f13-2ff",
+      "email": "oluwakunmidavid@gmail.com",
+      "fullName": "Oluwakunmi David",
+      "avatarUrl": "/src/assets/images/avatar_admin_user_1795368211943.jpg",
+      "jobTitle": "Workspace Owner",
+      "phone": "",
+      "timezone": "Africa/Lagos",
+      "platformRole": "user",
+      "isActive": true,
+      "createdAt": "2026-11-29T19:49:59.687Z"
+    }
+  ],
+  "credentials": [
+    {
+      "userId": "usr_superadmin",
+      "passwordHash": "15cf534553e5595752786a89f5f40380:b77237896480f203ae19006ebd95e5150be6e9faea5149aa7b0aab3d1e9c1a90d187b33a7ab78010bfac8a24fc4d50284ec3fa363b38945bc698cc510dd641c1"
+    },
+    {
+      "userId": "usr_admin_amaka",
+      "passwordHash": "15cf534553e5595752786a89f5f40380:b77237896480f203ae19006ebd95e5150be6e9faea5149aa7b0aab3d1e9c1a90d187b33a7ab78010bfac8a24fc4d50284ec3fa363b38945bc698cc510dd641c1"
+    },
+    {
+      "userId": "usr_member_tunde",
+      "passwordHash": "15cf534553e5595752786a89f5f40380:b77237896480f203ae19006ebd95e5150be6e9faea5149aa7b0aab3d1e9c1a90d187b33a7ab78010bfac8a24fc4d50284ec3fa363b38945bc698cc510dd641c1"
+    },
+    {
+      "userId": "usr_client_chidinma",
+      "passwordHash": "15cf534553e5595752786a89f5f40380:b77237896480f203ae19006ebd95e5150be6e9faea5149aa7b0aab3d1e9c1a90d187b33a7ab78010bfac8a24fc4d50284ec3fa363b38945bc698cc510dd641c1"
+    },
+    {
+      "userId": "usr_kestrel_ifeoma",
+      "passwordHash": "15cf534553e5595752786a89f5f40380:b77237896480f203ae19006ebd95e5150be6e9faea5149aa7b0aab3d1e9c1a90d187b33a7ab78010bfac8a24fc4d50284ec3fa363b38945bc698cc510dd641c1"
+    },
+    {
+      "userId": "usr_f2a07f13-2ff",
+      "passwordHash": "5f63a0b581452b9cb32d387ae02ae064:c740cdeaeec35fd0f7b5c4e7e3fdc4234c2602b1677bf7a6da21671b6297d22a8b23cd7726a033aee2b50a58478f6f2cffd9b0703de75835110d0fb6554a7c41"
+    }
+  ],
+  "workspaces": [
+    {
+      "id": "ws_zuri",
+      "name": "Zuri & Co Advisory",
+      "slug": "zuri-advisory",
+      "brandColor": "#6F1634",
+      "industry": "Management & Revenue Operations Consulting",
+      "website": "https://zuriadvisory.ng",
+      "billingEmail": "finance@zuriadvisory.ng",
+      "address": "14 Adeola Odeku St, Victoria Island, Lagos, Nigeria",
+      "currency": "NGN",
+      "ownerId": "usr_admin_amaka",
+      "invoiceProfile": {
+        "bankName": "GTBank Plc",
+        "accountName": "Zuri & Co Advisory Ltd",
+        "accountNumber": "0124892041",
+        "taxId": "TIN-20491822-0001",
+        "phone": "+234 809 555 0142",
+        "invoicePrefix": "ZUR",
+        "defaultNotes": "Please quote the invoice number as transfer reference. Net 14 days.",
+        "signatureName": "Amaka Nwosu, Managing Partner"
+      },
+      "createdAt": "2026-01-12T10:00:00.000Z"
+    },
+    {
+      "id": "ws_kestrel",
+      "name": "Kestrel Built Studio",
+      "slug": "kestrel-built",
+      "industry": "Commercial Architecture & Engineering",
+      "website": "https://kestrelbuilt.ng",
+      "billingEmail": "accounts@kestrelbuilt.ng",
+      "address": "28 Aminu Kano Crescent, Wuse II, Abuja, Nigeria",
+      "currency": "NGN",
+      "ownerId": "usr_kestrel_ifeoma",
+      "createdAt": "2026-04-01T09:00:00.000Z",
+      "invoiceProfile": {
+        "bankName": "Zenith Bank Plc",
+        "accountName": "Kestrel Built Studio",
+        "accountNumber": "1029485712",
+        "taxId": "TIN-20491822-0001",
+        "phone": "+234 809 555 0142",
+        "invoicePrefix": "KES",
+        "defaultNotes": "Please quote invoice number as payment reference. Net 14 days.",
+        "signatureName": "Authorized Signatory"
+      }
+    },
+    {
+      "id": "ws_2e35c6db-016",
+      "name": "Ziklinc",
+      "slug": "ziklinc-182",
+      "industry": "Professional Services",
+      "website": "",
+      "billingEmail": "oluwakunmidavid@gmail.com",
+      "address": "Lagos, Nigeria",
+      "currency": "NGN",
+      "ownerId": "usr_f2a07f13-2ff",
+      "createdAt": "2026-11-29T19:49:59.725Z"
+    }
+  ],
+  "roles": [
+    {
+      "id": "role_zuri_admin",
+      "workspaceId": "ws_zuri",
+      "name": "Workspace Admin",
+      "slug": "admin",
+      "description": "Full company administrative control across billing, team, clients, and RLS security.",
+      "isSystem": true,
+      "permissions": [
+        "clients.read",
+        "clients.write",
+        "projects.read",
+        "projects.write",
+        "tasks.read",
+        "tasks.write",
+        "files.read",
+        "files.write",
+        "sops.read",
+        "sops.write",
+        "chat.read",
+        "chat.write",
+        "crm.read",
+        "crm.write",
+        "billing.read",
+        "billing.write",
+        "invoices.read",
+        "invoices.write",
+        "analytics.read",
+        "reports.read",
+        "users.manage",
+        "settings.manage",
+        "audit.read"
+      ]
+    },
+    {
+      "id": "role_zuri_member",
+      "workspaceId": "ws_zuri",
+      "name": "Delivery Lead",
+      "slug": "member",
+      "description": "Manages assigned clients, projects, tasks, SOPs, and CRM pipeline.",
+      "isSystem": true,
+      "permissions": [
+        "clients.read",
+        "clients.write",
+        "projects.read",
+        "projects.write",
+        "tasks.read",
+        "tasks.write",
+        "files.read",
+        "files.write",
+        "sops.read",
+        "sops.write",
+        "chat.read",
+        "chat.write",
+        "crm.read",
+        "crm.write",
+        "invoices.read",
+        "analytics.read",
+        "reports.read"
+      ]
+    },
+    {
+      "id": "role_zuri_client",
+      "workspaceId": "ws_zuri",
+      "name": "Client Portal User",
+      "slug": "client",
+      "description": "Isolated access to own onboarding, projects, files, and NGN invoices.",
+      "isSystem": true,
+      "permissions": [
+        "projects.read",
+        "tasks.read",
+        "files.read",
+        "files.write",
+        "sops.read",
+        "chat.read",
+        "chat.write",
+        "invoices.read",
+        "billing.read"
+      ]
+    },
+    {
+      "id": "role_kestrel_admin",
+      "workspaceId": "ws_kestrel",
+      "name": "Workspace Admin",
+      "slug": "admin",
+      "description": "Full administrative control for Kestrel Built Studio.",
+      "isSystem": true,
+      "permissions": [
+        "clients.read",
+        "clients.write",
+        "projects.read",
+        "projects.write",
+        "tasks.read",
+        "tasks.write",
+        "files.read",
+        "files.write",
+        "sops.read",
+        "sops.write",
+        "chat.read",
+        "chat.write",
+        "crm.read",
+        "crm.write",
+        "billing.read",
+        "billing.write",
+        "invoices.read",
+        "invoices.write",
+        "analytics.read",
+        "reports.read",
+        "users.manage",
+        "settings.manage",
+        "audit.read"
+      ]
+    },
+    {
+      "id": "role_68cd8bb6-be8",
+      "workspaceId": "ws_2e35c6db-016",
+      "name": "Workspace Admin",
+      "slug": "admin",
+      "description": "Full administrative control",
+      "isSystem": true,
+      "permissions": [
+        "clients.read",
+        "clients.write",
+        "projects.read",
+        "projects.write",
+        "tasks.read",
+        "tasks.write",
+        "files.read",
+        "files.write",
+        "sops.read",
+        "sops.write",
+        "chat.read",
+        "chat.write",
+        "crm.read",
+        "crm.write",
+        "billing.read",
+        "billing.write",
+        "invoices.read",
+        "invoices.write",
+        "analytics.read",
+        "reports.read",
+        "users.manage",
+        "settings.manage",
+        "audit.read"
+      ]
+    },
+    {
+      "id": "role_bd489b84-7cc",
+      "workspaceId": "ws_2e35c6db-016",
+      "name": "Delivery Lead",
+      "slug": "member",
+      "description": "Standard team delivery permissions",
+      "isSystem": true,
+      "permissions": [
+        "clients.read",
+        "clients.write",
+        "projects.read",
+        "projects.write",
+        "tasks.read",
+        "tasks.write",
+        "files.read",
+        "files.write",
+        "sops.read",
+        "sops.write",
+        "chat.read",
+        "chat.write",
+        "crm.read",
+        "crm.write",
+        "invoices.read",
+        "analytics.read",
+        "reports.read"
+      ]
+    },
+    {
+      "id": "role_fcf51227-5d9",
+      "workspaceId": "ws_2e35c6db-016",
+      "name": "Client Portal User",
+      "slug": "client",
+      "description": "Isolated client portal access",
+      "isSystem": true,
+      "permissions": [
+        "projects.read",
+        "tasks.read",
+        "files.read",
+        "files.write",
+        "sops.read",
+        "chat.read",
+        "chat.write",
+        "invoices.read",
+        "billing.read"
+      ]
+    }
+  ],
+  "workspaceMembers": [
+    {
+      "id": "wm_1",
+      "workspaceId": "ws_zuri",
+      "userId": "usr_admin_amaka",
+      "roleKey": "admin",
+      "customRoleId": "role_zuri_admin",
+      "status": "active",
+      "joinedAt": "2026-01-12T10:00:00.000Z"
+    },
+    {
+      "id": "wm_2",
+      "workspaceId": "ws_zuri",
+      "userId": "usr_member_tunde",
+      "roleKey": "member",
+      "customRoleId": "role_zuri_member",
+      "status": "active",
+      "joinedAt": "2026-02-04T11:30:00.000Z"
+    },
+    {
+      "id": "wm_3",
+      "workspaceId": "ws_zuri",
+      "userId": "usr_client_chidinma",
+      "roleKey": "client",
+      "customRoleId": "role_zuri_client",
+      "status": "active",
+      "joinedAt": "2026-06-15T14:00:00.000Z"
+    },
+    {
+      "id": "wm_4",
+      "workspaceId": "ws_kestrel",
+      "userId": "usr_kestrel_ifeoma",
+      "roleKey": "admin",
+      "customRoleId": "role_kestrel_admin",
+      "status": "active",
+      "joinedAt": "2026-04-01T09:00:00.000Z"
+    },
+    {
+      "id": "wm_5",
+      "workspaceId": "ws_kestrel",
+      "userId": "usr_admin_amaka",
+      "roleKey": "admin",
+      "customRoleId": "role_kestrel_admin",
+      "status": "active",
+      "joinedAt": "2026-04-02T09:00:00.000Z"
+    },
+    {
+      "id": "wm_b80ad517-d85",
+      "workspaceId": "ws_2e35c6db-016",
+      "userId": "usr_f2a07f13-2ff",
+      "roleKey": "admin",
+      "customRoleId": "role_68cd8bb6-be8",
+      "status": "active",
+      "joinedAt": "2026-11-29T19:49:59.725Z"
+    }
+  ],
+  "clients": [
+    {
+      "id": "cli_payflow",
+      "workspaceId": "ws_zuri",
+      "portalUserId": "usr_client_chidinma",
+      "name": "Chidinma Eze",
+      "businessName": "PayFlow Nigeria Ltd",
+      "email": "chidinma@payflow.ng",
+      "phone": "+234 818 555 0193",
+      "website": "https://payflow.ng",
+      "businessDescription": "Enterprise treasury and merchant settlement infrastructure serving 140+ Nigerian SMEs.",
+      "businessGoals": "Consolidate Q4 merchant onboarding workflows and cut settlement activation from 21 days to 7 days.",
+      "priorities": "CRM hygiene, CBN compliance playbooks, executive reporting",
+      "status": "active",
+      "onboardingStatus": "approved",
+      "assignedMemberId": "usr_member_tunde",
+      "internalNotes": "Tier-1 retainer client in Lekki Phase 1. Quarterly steering review holds first Tuesday.",
+      "createdAt": "2026-06-15T14:00:00.000Z"
+    },
+    {
+      "id": "cli_korafreight",
+      "workspaceId": "ws_zuri",
+      "name": "Ibrahim Musa",
+      "businessName": "Kora Freight Logistics",
+      "email": "ibrahim@korafreight.ng",
+      "phone": "+234 806 555 0117",
+      "website": "https://korafreight.ng",
+      "businessDescription": "Interstate cold-chain haulage network linking Lagos ports, Kano, and Port Harcourt.",
+      "businessGoals": "Launch structured fleet partner intake portal and standardize depot SOP manuals.",
+      "priorities": "Compliance documentation, Naira invoicing automation",
+      "status": "onboarding",
+      "onboardingStatus": "submitted",
+      "assignedMemberId": "usr_admin_amaka",
+      "internalNotes": "Onboarding questionnaire submitted; awaiting final compliance sign-off.",
+      "createdAt": "2026-10-08T09:15:00.000Z"
+    },
+    {
+      "id": "cli_ekohealth",
+      "workspaceId": "ws_zuri",
+      "name": "Folake Adeyemi",
+      "businessName": "Eko Health Diagnostics",
+      "email": "folake@ekohealth.ng",
+      "phone": "+234 803 555 0164",
+      "website": "https://ekohealth.ng",
+      "businessDescription": "Multi-centre diagnostic laboratories operating across Ikeja, Ikoyi, and Ibadan.",
+      "businessGoals": "Standardize new centre launch checklists and monthly NGN financial reconciliation.",
+      "priorities": "Recurring task cadence, clinic launch governance",
+      "status": "active",
+      "onboardingStatus": "approved",
+      "assignedMemberId": "usr_member_tunde",
+      "internalNotes": "Expanding from 4 to 7 diagnostic centres in Q1 2027.",
+      "createdAt": "2026-08-21T16:30:00.000Z"
+    },
+    {
+      "id": "cli_abujacivic",
+      "workspaceId": "ws_kestrel",
+      "name": "Danjuma Bello",
+      "businessName": "Abuja Civic Infrastructure Trust",
+      "email": "danjuma@abujacivic.org.ng",
+      "phone": "+234 805 555 0131",
+      "website": "https://abujacivic.org.ng",
+      "businessDescription": "Public cultural foundation commissioning sustainable civic pavilions across the FCT.",
+      "businessGoals": "Complete Phase 2 FCDA permitting and structural material specification package.",
+      "priorities": "Permitting schedule, structural engineering coordination",
+      "status": "active",
+      "onboardingStatus": "approved",
+      "assignedMemberId": "usr_kestrel_ifeoma",
+      "internalNotes": "Isolated tenant client belonging exclusively to Kestrel Built Studio.",
+      "createdAt": "2026-05-11T10:00:00.000Z"
+    }
+  ],
+  "onboardingSubmissions": [
+    {
+      "id": "onb_payflow",
+      "workspaceId": "ws_zuri",
+      "clientId": "cli_payflow",
+      "currentStep": 4,
+      "responses": {
+        "companyOverview": "PayFlow Nigeria processes automated B2B collections and supplier payouts nationwide.",
+        "targetAudience": "CFOs and Finance Controllers at fast-growing Nigerian distributors.",
+        "primaryGoals": "Shorten enterprise merchant activation below 7 days and automate executive QBR packets.",
+        "keyDeliverables": "RevOps Blueprint, Automated Onboarding SOPs, Settlement Exception Workflow.",
+        "brandGuidelinesUrl": "https://payflow.ng/brand-kit",
+        "technicalContacts": "Chidinma Eze (VP Ops), Kunle Adeola (Head of Data)"
+      },
+      "uploadedFiles": [
+        {
+          "name": "PayFlow_Org_Chart_2026.pdf",
+          "sizeLabel": "1.4 MB",
+          "uploadedAt": "2026-06-16"
+        },
+        {
+          "name": "Q3_Settlement_Metrics.csv",
+          "sizeLabel": "420 KB",
+          "uploadedAt": "2026-06-16"
+        }
+      ],
+      "status": "approved",
+      "reviewerNotes": "All CAC documents and technical contacts verified. Kickoff completed.",
+      "submittedAt": "2026-06-16T15:20:00.000Z",
+      "reviewedAt": "2026-06-17T09:10:00.000Z"
+    },
+    {
+      "id": "onb_kora",
+      "workspaceId": "ws_zuri",
+      "clientId": "cli_korafreight",
+      "currentStep": 4,
+      "responses": {
+        "companyOverview": "Kora Freight operates 180+ refrigerated trucks across major Nigerian trade corridors.",
+        "targetAudience": "Pharmaceutical importers and FMCG manufacturers in Lagos and Ogun State.",
+        "primaryGoals": "Replace spreadsheet intake with auditable partner onboarding and SLA breach alerts.",
+        "keyDeliverables": "Depot Compliance Playbook, Client Portal Rollout, NGN Invoice Reconciliation.",
+        "brandGuidelinesUrl": "https://korafreight.ng/assets",
+        "technicalContacts": "Ibrahim Musa (COO), Ngozi Okafor (Compliance Lead)"
+      },
+      "uploadedFiles": [
+        {
+          "name": "ColdChain_SLA_Requirements.pdf",
+          "sizeLabel": "2.8 MB",
+          "uploadedAt": "2026-11-18"
+        }
+      ],
+      "status": "submitted",
+      "reviewerNotes": "Pending final partner review of SLA matrix.",
+      "submittedAt": "2026-11-18T17:45:00.000Z"
+    }
+  ],
+  "projects": [
+    {
+      "id": "prj_payflow_revops",
+      "workspaceId": "ws_zuri",
+      "clientId": "cli_payflow",
+      "name": "Q4 Revenue Operations Architecture",
+      "description": "End-to-end CRM pipeline redesign, automated handoffs, and executive KPI instrumentation for PayFlow Nigeria.",
+      "status": "in_progress",
+      "priority": "high",
+      "progress": 68,
+      "deadline": "2026-12-15",
+      "assigneeIds": [
+        "usr_admin_amaka",
+        "usr_member_tunde"
+      ],
+      "isArchived": false,
+      "comments": [
+        {
+          "id": "pc_1",
+          "authorName": "Tunde Bakare",
+          "body": "Stage gates and SLA timers have been validated with Chidinma’s team in Victoria Island.",
+          "createdAt": "2026-11-20T14:10:00.000Z"
+        }
+      ],
+      "attachments": [
+        "RevOps_Architecture_Spec_v3.pdf"
+      ],
+      "createdAt": "2026-09-01T10:00:00.000Z"
+    },
+    {
+      "id": "prj_kora_compliance",
+      "workspaceId": "ws_zuri",
+      "clientId": "cli_korafreight",
+      "name": "Fleet Compliance & Intake Rollout",
+      "description": "Multi-step vendor onboarding workflows, document vault structure, and audit trail setup.",
+      "status": "planning",
+      "priority": "urgent",
+      "progress": 25,
+      "deadline": "2026-12-28",
+      "assigneeIds": [
+        "usr_admin_amaka"
+      ],
+      "isArchived": false,
+      "comments": [],
+      "attachments": [
+        "ColdChain_SLA_Requirements.pdf"
+      ],
+      "createdAt": "2026-11-05T11:00:00.000Z"
+    },
+    {
+      "id": "prj_eko_clinic_ops",
+      "workspaceId": "ws_zuri",
+      "clientId": "cli_ekohealth",
+      "name": "Ikoyi & Ibadan Lab Launch Playbook",
+      "description": "Repeatable SOP library and recurring compliance checklists for Q1 diagnostic centre openings.",
+      "status": "in_review",
+      "priority": "medium",
+      "progress": 88,
+      "deadline": "2026-11-30",
+      "assigneeIds": [
+        "usr_member_tunde"
+      ],
+      "isArchived": false,
+      "comments": [],
+      "attachments": [
+        "Lab_Opening_SOP_Matrix.xlsx"
+      ],
+      "createdAt": "2026-09-18T09:00:00.000Z"
+    },
+    {
+      "id": "prj_abuja_pavilion",
+      "workspaceId": "ws_kestrel",
+      "clientId": "cli_abujacivic",
+      "name": "Maitama Cultural Pavilion — Permit Set",
+      "description": "Structural drawing coordination, FCDA zoning submission, and contractor bid package.",
+      "status": "in_progress",
+      "priority": "high",
+      "progress": 54,
+      "deadline": "2026-12-19",
+      "assigneeIds": [
+        "usr_admin_amaka",
+        "usr_kestrel_ifeoma"
+      ],
+      "isArchived": false,
+      "comments": [],
+      "attachments": [
+        "Pavilion_Structural_RevB.pdf"
+      ],
+      "createdAt": "2026-07-12T08:30:00.000Z"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "tsk_1",
+      "workspaceId": "ws_zuri",
+      "projectId": "prj_payflow_revops",
+      "clientId": "cli_payflow",
+      "title": "Finalize SQL-to-Proposal handoff SLA rules",
+      "description": "Configure automatic 24-hour escalation when qualified deals remain unassigned.",
+      "status": "in_progress",
+      "priority": "high",
+      "assigneeId": "usr_member_tunde",
+      "dueDate": "2026-11-25",
+      "clientVisible": true,
+      "comments": [
+        {
+          "id": "tc_1",
+          "authorName": "Chidinma Eze",
+          "body": "Confirmed — our regional leads want morning digest alerts at 8 AM WAT.",
+          "createdAt": "2026-11-21T16:20:00.000Z"
+        }
+      ],
+      "attachments": [],
+      "createdAt": "2026-11-12T10:00:00.000Z"
+    },
+    {
+      "id": "tsk_2",
+      "workspaceId": "ws_zuri",
+      "projectId": "prj_payflow_revops",
+      "clientId": "cli_payflow",
+      "title": "Audit historical Q3 renewal cohorts",
+      "description": "Verify NGN net retention numbers across 42 enterprise merchant contracts.",
+      "status": "completed",
+      "priority": "medium",
+      "assigneeId": "usr_admin_amaka",
+      "dueDate": "2026-11-19",
+      "clientVisible": true,
+      "comments": [],
+      "attachments": [],
+      "createdAt": "2026-11-08T10:00:00.000Z"
+    },
+    {
+      "id": "tsk_3",
+      "workspaceId": "ws_zuri",
+      "projectId": "prj_kora_compliance",
+      "clientId": "cli_korafreight",
+      "title": "Review Kora Freight onboarding compliance packet",
+      "description": "Approve submitted cold-chain carrier agreements and verify CAC certificates.",
+      "status": "todo",
+      "priority": "urgent",
+      "assigneeId": "usr_admin_amaka",
+      "dueDate": "2026-11-23",
+      "clientVisible": false,
+      "comments": [],
+      "attachments": [],
+      "createdAt": "2026-11-19T09:00:00.000Z"
+    },
+    {
+      "id": "tsk_4",
+      "workspaceId": "ws_zuri",
+      "projectId": "prj_eko_clinic_ops",
+      "clientId": "cli_ekohealth",
+      "title": "Publish Diagnostic Lab Readiness SOP v2.4",
+      "description": "Move finalized pre-opening inspection checklist to Published with client visibility.",
+      "status": "review",
+      "priority": "medium",
+      "assigneeId": "usr_member_tunde",
+      "dueDate": "2026-11-26",
+      "clientVisible": true,
+      "comments": [],
+      "attachments": [],
+      "createdAt": "2026-11-14T12:00:00.000Z"
+    },
+    {
+      "id": "tsk_5",
+      "workspaceId": "ws_kestrel",
+      "projectId": "prj_abuja_pavilion",
+      "clientId": "cli_abujacivic",
+      "title": "Submit Maitama Zoning Variance Package",
+      "description": "Upload stamped structural elevation sheets to FCDA Development Control portal.",
+      "status": "in_progress",
+      "priority": "high",
+      "assigneeId": "usr_kestrel_ifeoma",
+      "dueDate": "2026-11-27",
+      "clientVisible": true,
+      "comments": [],
+      "attachments": [],
+      "createdAt": "2026-11-15T10:00:00.000Z"
+    }
+  ],
+  "recurringTasks": [
+    {
+      "id": "rec_1",
+      "workspaceId": "ws_zuri",
+      "projectId": "prj_payflow_revops",
+      "clientId": "cli_payflow",
+      "title": "Weekly Executive Pipeline & Retainer Health Brief",
+      "description": "Compile deal velocity, overdue action items, and NGN billing status for Monday steering call.",
+      "cadence": "weekly",
+      "intervalDays": 7,
+      "priority": "high",
+      "assigneeId": "usr_member_tunde",
+      "nextRunAt": "2026-11-23",
+      "active": true,
+      "lastGeneratedAt": "2026-11-16"
+    },
+    {
+      "id": "rec_2",
+      "workspaceId": "ws_zuri",
+      "projectId": "prj_eko_clinic_ops",
+      "clientId": "cli_ekohealth",
+      "title": "Monthly Lab Compliance & NGN Billing Reconciliation",
+      "description": "Verify diagnostic centre retainer utilization and issue monthly NGN invoice.",
+      "cadence": "monthly",
+      "intervalDays": 30,
+      "priority": "medium",
+      "assigneeId": "usr_admin_amaka",
+      "nextRunAt": "2026-12-01",
+      "active": true,
+      "lastGeneratedAt": "2026-11-01"
+    }
+  ],
+  "sops": [
+    {
+      "id": "sop_1",
+      "workspaceId": "ws_zuri",
+      "title": "Enterprise Client Onboarding Standard Operating Procedure",
+      "category": "Client Onboarding",
+      "tags": [
+        "onboarding",
+        "kickoff",
+        "sla"
+      ],
+      "content": "# Enterprise Client Onboarding SOP\n\n## 1. Intake Verification\nConfirm signed MSA, CAC & TIN verification, primary technical contact, and workspace portal provisioning within 24 hours of deal close.\n\n## 2. Questionnaire Review\nReview all four onboarding steps and validate brand assets before scheduling the executive kickoff.\n\n## 3. First 14-Day Milestones\n- Provision shared client channels\n- Publish initial project roadmap\n- Confirm recurring check-in cadence",
+      "status": "published",
+      "visibility": "client",
+      "authorId": "usr_admin_amaka",
+      "updatedAt": "2026-11-17T11:20:00.000Z"
+    },
+    {
+      "id": "sop_2",
+      "workspaceId": "ws_zuri",
+      "title": "Internal Revenue Operations Audit Rubric",
+      "category": "Operations",
+      "tags": [
+        "revops",
+        "internal",
+        "crm"
+      ],
+      "content": "# Internal RevOps Audit Rubric\n\n## Stage Hygiene Criteria\nEvery deal in Proposal or Negotiation must contain a verified decision-maker, quantified NGN contract value, and a next follow-up date within 7 business days.\n\n## Escalation Rules\nStalled opportunities exceeding 14 days without activity are flagged in the Monday Partner Review.",
+      "status": "published",
+      "visibility": "internal",
+      "authorId": "usr_member_tunde",
+      "updatedAt": "2026-11-14T15:05:00.000Z"
+    },
+    {
+      "id": "sop_3",
+      "workspaceId": "ws_zuri",
+      "title": "Q1 2027 Quarterly Business Review Template",
+      "category": "Account Management",
+      "tags": [
+        "qbr",
+        "draft"
+      ],
+      "content": "# QBR Presentation Structure (Draft)\n\n1. Executive Summary & Goal Attainment\n2. Operational KPI Delta\n3. Upcoming Roadmap & Resource Allocation\n4. Renewal & Expansion Priorities",
+      "status": "draft",
+      "visibility": "internal",
+      "authorId": "usr_member_tunde",
+      "updatedAt": "2026-11-21T10:15:00.000Z"
+    },
+    {
+      "id": "sop_4",
+      "workspaceId": "ws_kestrel",
+      "title": "FCDA Building Permit Submission Checklist",
+      "category": "Permitting",
+      "tags": [
+        "zoning",
+        "drawings"
+      ],
+      "content": "# Permit Submission Checklist\n\nVerify COREN-stamped structural sheets, MEP schedules, and environmental compliance affidavit prior to portal upload.",
+      "status": "published",
+      "visibility": "client",
+      "authorId": "usr_kestrel_ifeoma",
+      "updatedAt": "2026-11-10T09:00:00.000Z"
+    }
+  ],
+  "files": [
+    {
+      "id": "fil_1",
+      "workspaceId": "ws_zuri",
+      "clientId": "cli_payflow",
+      "projectId": "prj_payflow_revops",
+      "name": "RevOps_Architecture_Spec_v3.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 2480120,
+      "category": "Architecture Spec",
+      "clientVisible": true,
+      "uploadedByName": "Amaka Nwosu",
+      "previewText": "Executive technical blueprint detailing PayFlow Nigeria CRM stages, SLA automation triggers, and NGN billing sync.",
+      "createdAt": "2026-11-15T13:45:00.000Z"
+    },
+    {
+      "id": "fil_2",
+      "workspaceId": "ws_zuri",
+      "clientId": "cli_korafreight",
+      "projectId": "prj_kora_compliance",
+      "name": "ColdChain_SLA_Requirements.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 2941000,
+      "category": "Compliance",
+      "clientVisible": true,
+      "uploadedByName": "Ibrahim Musa",
+      "previewText": "Kora Freight cold-chain temperature excursion thresholds and haulage partner onboarding audit requirements.",
+      "createdAt": "2026-11-18T17:40:00.000Z"
+    },
+    {
+      "id": "fil_3",
+      "workspaceId": "ws_zuri",
+      "clientId": "cli_payflow",
+      "projectId": "prj_payflow_revops",
+      "name": "Internal_Margin_Model_NGN_2026.xlsx",
+      "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "sizeBytes": 612400,
+      "category": "Internal Finance",
+      "clientVisible": false,
+      "uploadedByName": "Amaka Nwosu",
+      "previewText": "Confidential agency utilization and NGN gross margin breakdown per retainer tier.",
+      "createdAt": "2026-11-19T11:00:00.000Z"
+    },
+    {
+      "id": "fil_4",
+      "workspaceId": "ws_kestrel",
+      "clientId": "cli_abujacivic",
+      "projectId": "prj_abuja_pavilion",
+      "name": "Pavilion_Structural_RevB.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 5120000,
+      "category": "Blueprints",
+      "clientVisible": true,
+      "uploadedByName": "Ifeoma Adesina",
+      "previewText": "Structural span calculations and foundation anchor schedule for Maitama Cultural Pavilion.",
+      "createdAt": "2026-11-12T10:30:00.000Z"
+    }
+  ],
+  "conversations": [
+    {
+      "id": "conv_internal_1",
+      "workspaceId": "ws_zuri",
+      "channelType": "internal",
+      "title": "Partner & Delivery Operations (Internal)"
+    },
+    {
+      "id": "conv_client_payflow",
+      "workspaceId": "ws_zuri",
+      "channelType": "client",
+      "title": "PayFlow Nigeria — Executive Channel",
+      "clientId": "cli_payflow"
+    },
+    {
+      "id": "conv_project_revops",
+      "workspaceId": "ws_zuri",
+      "channelType": "project",
+      "title": "Project: Q4 Revenue Operations",
+      "projectId": "prj_payflow_revops"
+    },
+    {
+      "id": "conv_kestrel_internal",
+      "workspaceId": "ws_kestrel",
+      "channelType": "internal",
+      "title": "Kestrel Abuja Studio Coordination"
+    },
+    {
+      "id": "conv_5d3b37a8-f6f",
+      "workspaceId": "ws_2e35c6db-016",
+      "channelType": "internal",
+      "title": "General Team Operations"
+    }
+  ],
+  "messages": [
+    {
+      "id": "msg_1",
+      "workspaceId": "ws_zuri",
+      "conversationId": "conv_internal_1",
+      "senderId": "usr_admin_amaka",
+      "senderName": "Amaka Nwosu",
+      "body": "Morning Tunde — let’s make sure Kora Freight’s compliance review is cleared before Wednesday’s Lagos steering call.",
+      "readBy": [
+        "usr_admin_amaka",
+        "usr_member_tunde"
+      ],
+      "createdAt": "2026-11-22T08:15:00.000Z"
+    },
+    {
+      "id": "msg_2",
+      "workspaceId": "ws_zuri",
+      "conversationId": "conv_internal_1",
+      "senderId": "usr_member_tunde",
+      "senderName": "Tunde Bakare",
+      "body": "On it. I am validating their SLA appendix right after the PayFlow sync.",
+      "readBy": [
+        "usr_admin_amaka",
+        "usr_member_tunde"
+      ],
+      "createdAt": "2026-11-22T08:22:00.000Z"
+    },
+    {
+      "id": "msg_3",
+      "workspaceId": "ws_zuri",
+      "conversationId": "conv_client_payflow",
+      "senderId": "usr_client_chidinma",
+      "senderName": "Chidinma Eze",
+      "body": "Hi Amaka and Tunde, we reviewed RevOps Architecture Spec v3 and approved the escalation timing.",
+      "attachmentName": "RevOps_Architecture_Spec_v3.pdf",
+      "readBy": [
+        "usr_client_chidinma",
+        "usr_admin_amaka",
+        "usr_member_tunde"
+      ],
+      "createdAt": "2026-11-21T17:40:00.000Z"
+    },
+    {
+      "id": "msg_4",
+      "workspaceId": "ws_zuri",
+      "conversationId": "conv_client_payflow",
+      "senderId": "usr_member_tunde",
+      "senderName": "Tunde Bakare",
+      "body": "Excellent — we will deploy the updated workflow rules into staging tomorrow morning.",
+      "readBy": [
+        "usr_member_tunde",
+        "usr_client_chidinma"
+      ],
+      "createdAt": "2026-11-22T09:05:00.000Z"
+    }
+  ],
+  "calendarEvents": [
+    {
+      "id": "evt_1",
+      "workspaceId": "ws_zuri",
+      "title": "PayFlow Nigeria Weekly Steering Sync",
+      "eventType": "client_booking",
+      "startAt": "2026-11-23T10:00:00",
+      "endAt": "2026-11-23T10:45:00",
+      "clientId": "cli_payflow",
+      "projectId": "prj_payflow_revops",
+      "locationOrLink": "Victoria Island Boardroom / Meet",
+      "notes": "Review Q4 RevOps milestone 3 sign-off."
+    },
+    {
+      "id": "evt_2",
+      "workspaceId": "ws_zuri",
+      "title": "Kora Freight Compliance Review",
+      "eventType": "meeting",
+      "startAt": "2026-11-24T14:00:00",
+      "endAt": "2026-11-24T15:00:00",
+      "clientId": "cli_korafreight",
+      "projectId": "prj_kora_compliance",
+      "locationOrLink": "Lagos Office / Video Bridge",
+      "notes": "Internal sign-off on submitted haulage SLA packet."
+    },
+    {
+      "id": "evt_3",
+      "workspaceId": "ws_zuri",
+      "title": "Eko Health Lab Playbook Milestone",
+      "eventType": "project_milestone",
+      "startAt": "2026-11-30T17:00:00",
+      "endAt": "2026-11-30T17:30:00",
+      "clientId": "cli_ekohealth",
+      "projectId": "prj_eko_clinic_ops",
+      "locationOrLink": "Client Portal Release",
+      "notes": "Final Ikoyi & Ibadan lab opening handbook."
+    },
+    {
+      "id": "evt_4",
+      "workspaceId": "ws_kestrel",
+      "title": "Maitama Pavilion FCDA Hearing Prep",
+      "eventType": "meeting",
+      "startAt": "2026-11-25T09:30:00",
+      "endAt": "2026-11-25T10:30:00",
+      "clientId": "cli_abujacivic",
+      "projectId": "prj_abuja_pavilion",
+      "locationOrLink": "Abuja Wuse II Studio",
+      "notes": "Final structural review prior to filing."
+    }
+  ],
+  "leads": [
+    {
+      "id": "lead_1",
+      "workspaceId": "ws_zuri",
+      "contactName": "Seyi Oladipo",
+      "companyName": "VerveEdge Robotics Lagos",
+      "email": "seyi@verveedge.ng",
+      "dealValue": 4800000,
+      "stage": "proposal",
+      "ownerId": "usr_admin_amaka",
+      "followUpDate": "2026-11-24",
+      "notes": "Requested 6-month RevOps + onboarding portal retainer proposal.",
+      "createdAt": "2026-11-02T10:00:00.000Z"
+    },
+    {
+      "id": "lead_2",
+      "workspaceId": "ws_zuri",
+      "contactName": "Halima Bello",
+      "companyName": "Zaria BioLabs Nigeria",
+      "email": "halima@zariabiolabs.ng",
+      "dealValue": 7200000,
+      "stage": "negotiation",
+      "ownerId": "usr_member_tunde",
+      "followUpDate": "2026-11-23",
+      "notes": "Reviewing MSA indemnification clause; targeting Dec 1 kickoff.",
+      "createdAt": "2026-10-20T14:00:00.000Z"
+    },
+    {
+      "id": "lead_3",
+      "workspaceId": "ws_zuri",
+      "contactName": "Chuka Onyeama",
+      "companyName": "Niger Delta Industrial Supply",
+      "email": "chuka@ndindustrial.ng",
+      "dealValue": 2950000,
+      "stage": "qualified",
+      "ownerId": "usr_member_tunde",
+      "followUpDate": "2026-11-26",
+      "notes": "Discovery completed; needs multi-branch SOP centralization across Lagos & PH.",
+      "createdAt": "2026-11-12T09:00:00.000Z"
+    },
+    {
+      "id": "lead_4",
+      "workspaceId": "ws_zuri",
+      "contactName": "Bisi Adebayo",
+      "companyName": "Apapa Maritime Services",
+      "email": "bisi@apapamaritime.ng",
+      "dealValue": 3600000,
+      "stage": "new_lead",
+      "ownerId": "usr_admin_amaka",
+      "followUpDate": "2026-11-25",
+      "notes": "Inbound inquiry from STRUCTURA pricing page.",
+      "createdAt": "2026-11-20T11:30:00.000Z"
+    }
+  ],
+  "pricingPlans": [
+    {
+      "id": "plan_foundation",
+      "name": "Standard",
+      "audience": "For individuals and small teams bringing tasks, files, and invoicing into one organised space.",
+      "monthlyPrice": 6000,
+      "annualPrice": 4800,
+      "features": [
+        "Shared business workspace",
+        "Tasks, projects & calendar",
+        "Document & file vault",
+        "Custom PNG & PDF invoicing",
+        "Client directory & portal",
+        "Up to 5 team members"
+      ],
+      "featureFlags": {
+        "aiAssistant": false,
+        "crmPipeline": false,
+        "analytics": false,
+        "customBranding": false,
+        "customRoles": false,
+        "proInvoicing": true
+      },
+      "clientLimit": 25,
+      "seatLimit": 5,
+      "isActive": true
+    },
+    {
+      "id": "plan_operations",
+      "name": "Growth",
+      "audience": "For growing companies unlocking AI task execution, CRM pipeline, analytics & custom brand colors.",
+      "monthlyPrice": 11000,
+      "annualPrice": 8800,
+      "features": [
+        "Everything in Standard",
+        "AI Task Performer & Day Brief",
+        "CRM Sales Pipeline",
+        "Executive Analytics & CSV Reports",
+        "Custom Brand Color & Company Logo",
+        "Up to 100 clients · 15 users"
+      ],
+      "featureFlags": {
+        "aiAssistant": true,
+        "crmPipeline": true,
+        "analytics": true,
+        "customBranding": true,
+        "customRoles": false,
+        "proInvoicing": true
+      },
+      "clientLimit": 100,
+      "seatLimit": 15,
+      "isActive": true
+    },
+    {
+      "id": "plan_enterprise",
+      "name": "Scale",
+      "audience": "For established teams requiring custom RBAC roles, unlimited clients, and full governance.",
+      "monthlyPrice": 60000,
+      "annualPrice": 48000,
+      "features": [
+        "Everything in Growth",
+        "Custom RBAC Role Builder",
+        "Unlimited clients & seats",
+        "Full Audit Trail & Governance",
+        "Priority onboarding & support",
+        "Dedicated custom branding"
+      ],
+      "featureFlags": {
+        "aiAssistant": true,
+        "crmPipeline": true,
+        "analytics": true,
+        "customBranding": true,
+        "customRoles": true,
+        "proInvoicing": true
+      },
+      "clientLimit": 9999,
+      "seatLimit": 100,
+      "isActive": true
+    }
+  ],
+  "subscriptions": [
+    {
+      "id": "sub_1",
+      "workspaceId": "ws_zuri",
+      "planId": "plan_operations",
+      "billingCycle": "annual",
+      "status": "active",
+      "currentPeriodEnd": "2027-01-12"
+    },
+    {
+      "id": "sub_2",
+      "workspaceId": "ws_kestrel",
+      "planId": "plan_foundation",
+      "billingCycle": "monthly",
+      "status": "active",
+      "currentPeriodEnd": "2026-12-01"
+    },
+    {
+      "id": "sub_97b16e4a-512",
+      "workspaceId": "ws_2e35c6db-016",
+      "planId": "plan_foundation",
+      "billingCycle": "monthly",
+      "status": "active",
+      "currentPeriodEnd": "2026-12-22"
+    }
+  ],
+  "invoices": [
+    {
+      "id": "inv_1001",
+      "workspaceId": "ws_zuri",
+      "clientId": "cli_payflow",
+      "invoiceNumber": "STR-2026-104",
+      "issueDate": "2026-11-01",
+      "dueDate": "2026-11-15",
+      "currency": "NGN",
+      "items": [
+        {
+          "id": "ii_1",
+          "description": "Q4 RevOps Architecture Retainer — November",
+          "quantity": 1,
+          "unitPrice": 2250000
+        },
+        {
+          "id": "ii_2",
+          "description": "Automated Onboarding Playbook Implementation",
+          "quantity": 1,
+          "unitPrice": 600000
+        }
+      ],
+      "taxRate": 7.5,
+      "discountAmount": 0,
+      "totalAmount": 2850000,
+      "status": "paid",
+      "notes": "Settled via NIBSS instant corporate transfer.",
+      "createdAt": "2026-11-01T09:00:00.000Z"
+    },
+    {
+      "id": "inv_1002",
+      "workspaceId": "ws_zuri",
+      "clientId": "cli_ekohealth",
+      "invoiceNumber": "STR-2026-108",
+      "issueDate": "2026-11-10",
+      "dueDate": "2026-11-25",
+      "currency": "NGN",
+      "items": [
+        {
+          "id": "ii_3",
+          "description": "Diagnostic Lab Launch Advisory — November",
+          "quantity": 1,
+          "unitPrice": 1920000
+        }
+      ],
+      "taxRate": 7.5,
+      "discountAmount": 0,
+      "totalAmount": 1920000,
+      "status": "sent",
+      "notes": "Net 15 payment terms. VAT inclusive.",
+      "createdAt": "2026-11-10T10:00:00.000Z"
+    },
+    {
+      "id": "inv_1003",
+      "workspaceId": "ws_zuri",
+      "clientId": "cli_korafreight",
+      "invoiceNumber": "STR-2026-102",
+      "issueDate": "2026-10-15",
+      "dueDate": "2026-10-30",
+      "currency": "NGN",
+      "items": [
+        {
+          "id": "ii_4",
+          "description": "Haulage Intake & Compliance Discovery Sprint",
+          "quantity": 1,
+          "unitPrice": 1450000
+        }
+      ],
+      "taxRate": 7.5,
+      "discountAmount": 0,
+      "totalAmount": 1450000,
+      "status": "overdue",
+      "notes": "Payment reminder dispatched to accounts payable.",
+      "createdAt": "2026-10-15T10:00:00.000Z"
+    },
+    {
+      "id": "inv_2001",
+      "workspaceId": "ws_kestrel",
+      "clientId": "cli_abujacivic",
+      "invoiceNumber": "KES-2026-041",
+      "issueDate": "2026-11-05",
+      "dueDate": "2026-11-20",
+      "currency": "NGN",
+      "items": [
+        {
+          "id": "ii_5",
+          "description": "Maitama Pavilion Structural Permitting Phase 2",
+          "quantity": 1,
+          "unitPrice": 3600000
+        }
+      ],
+      "taxRate": 7.5,
+      "discountAmount": 0,
+      "totalAmount": 3600000,
+      "status": "paid",
+      "notes": "Settled by Abuja Civic Infrastructure Trust.",
+      "createdAt": "2026-11-05T10:00:00.000Z"
+    }
+  ],
+  "paymentTransactions": [
+    {
+      "id": "pay_seed_1",
+      "reference": "PSTK_TEST_ZURI_20261101",
+      "workspaceId": "ws_zuri",
+      "workspaceName": "Zuri & Co Advisory",
+      "payerEmail": "finance@zuriadvisory.ng",
+      "purpose": "subscription_upgrade",
+      "targetId": "plan_operations",
+      "targetLabel": "Growth Plan (Annual)",
+      "amountNgn": 105600,
+      "channel": "card",
+      "mode": "test",
+      "status": "success",
+      "createdAt": "2026-11-01T09:15:00.000Z",
+      "verifiedAt": "2026-11-01T09:15:04.000Z"
+    }
+  ],
+  "notifications": [
+    {
+      "id": "not_1",
+      "workspaceId": "ws_zuri",
+      "userId": "usr_admin_amaka",
+      "category": "onboarding",
+      "title": "Onboarding Submitted: Kora Freight Logistics",
+      "body": "Ibrahim Musa submitted the 4-step intake questionnaire and compliance packet.",
+      "isRead": false,
+      "createdAt": "2026-11-18T17:45:00.000Z"
+    },
+    {
+      "id": "not_2",
+      "workspaceId": "ws_zuri",
+      "userId": "usr_admin_amaka",
+      "category": "invoice",
+      "title": "Invoice STR-2026-102 Overdue",
+      "body": "Kora Freight Logistics (₦1,450,000) is past its October 30 due date.",
+      "isRead": false,
+      "createdAt": "2026-11-21T09:00:00.000Z"
+    },
+    {
+      "id": "not_3",
+      "workspaceId": "ws_zuri",
+      "userId": "usr_client_chidinma",
+      "category": "project",
+      "title": "RevOps Spec v3 Ready for Review",
+      "body": "Tunde Bakare uploaded RevOps_Architecture_Spec_v3.pdf to your workspace.",
+      "isRead": false,
+      "createdAt": "2026-11-22T09:00:00.000Z"
+    }
+  ],
+  "auditLogs": [
+    {
+      "id": "aud_8cbe1bca-d91",
+      "workspaceId": "ws_zuri",
+      "actorId": "usr_admin_amaka",
+      "actorEmail": "amaka@zuriadvisory.ng",
+      "action": "WORKSPACE_UPDATED",
+      "resourceType": "workspace",
+      "resourceId": "ws_zuri",
+      "metadata": {},
+      "createdAt": "2026-11-29T18:04:14.822Z"
+    },
+    {
+      "id": "aud_72d41f48-a28",
+      "workspaceId": "ws_zuri",
+      "actorId": "usr_admin_amaka",
+      "actorEmail": "amaka@zuriadvisory.ng",
+      "action": "WORKSPACE_UPDATED",
+      "resourceType": "workspace",
+      "resourceId": "ws_zuri",
+      "metadata": {},
+      "createdAt": "2026-11-29T18:03:51.729Z"
+    },
+    {
+      "id": "aud_1",
+      "workspaceId": "ws_zuri",
+      "actorId": "usr_admin_amaka",
+      "actorEmail": "amaka@zuriadvisory.ng",
+      "action": "RLS_POLICY_VERIFIED",
+      "resourceType": "workspace",
+      "resourceId": "ws_zuri",
+      "metadata": {
+        "isolation": "strict",
+        "tablesProtected": 18
+      },
+      "createdAt": "2026-11-22T07:30:00.000Z"
+    },
+    {
+      "id": "aud_2",
+      "workspaceId": "ws_zuri",
+      "actorId": "usr_member_tunde",
+      "actorEmail": "tunde@zuriadvisory.ng",
+      "action": "ONBOARDING_APPROVED",
+      "resourceType": "client",
+      "resourceId": "cli_payflow",
+      "metadata": {
+        "clientName": "PayFlow Nigeria Ltd"
+      },
+      "createdAt": "2026-11-20T15:10:00.000Z"
+    },
+    {
+      "id": "aud_3",
+      "workspaceId": "ws_kestrel",
+      "actorId": "usr_kestrel_ifeoma",
+      "actorEmail": "ifeoma@kestrelbuilt.ng",
+      "action": "INVOICE_PAID",
+      "resourceType": "invoice",
+      "resourceId": "inv_2001",
+      "metadata": {
+        "amountNGN": 3600000
+      },
+      "createdAt": "2026-11-19T12:00:00.000Z"
+    }
+  ],
+  "contactInquiries": [
+    {
+      "id": "inq_seed_1",
+      "name": "Kemi Ogunleye",
+      "email": "kemi@sterlingops.ng",
+      "company": "Sterling Operations Lagos",
+      "message": "We have 14 consultants in Lekki and want to migrate our client onboarding and Naira invoicing onto STRUCTURA.",
+      "createdAt": "2026-11-21T13:15:00.000Z"
+    }
+  ]
+}
