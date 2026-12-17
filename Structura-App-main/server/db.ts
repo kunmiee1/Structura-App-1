@@ -168,8 +168,15 @@ export function newId(prefix: string): string {
   return `${prefix}_${crypto.randomUUID().slice(0, 12)}`;
 }
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+// Bundled JSON store shipped with the repo.
+const BUNDLED_DB_FILE = path.resolve(process.cwd(), 'data', 'structura-db.json');
+// Vercel's filesystem is read-only except /tmp, so write there when deployed.
+// NOTE: /tmp is ephemeral — data resets whenever a serverless instance restarts.
+const IS_VERCEL = process.env.VERCEL === '1';
+const DATA_DIR = IS_VERCEL ? path.join('/tmp', 'structura-data') : path.resolve(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'structura-db.json');
+// Temporary escape hatch until data is migrated to Supabase.
+const ALLOW_JSON_STORE_IN_PROD = process.env.STRUCTURA_ALLOW_JSON_STORE === 'true';
 
 function createSeedState(): DatabaseState {
   const now = '2026-11-22T09:00:00.000Z';
@@ -1245,7 +1252,7 @@ function createSeedState(): DatabaseState {
 let cachedDb: DatabaseState | null = null;
 
 export function getDb(): DatabaseState {
-  if (process.env.NODE_ENV === 'production') {
+  if (process.env.NODE_ENV === 'production' && !ALLOW_JSON_STORE_IN_PROD) {
     throw new Error(
       'Production database is not configured. The local JSON store is development-only; configure Supabase persistence before launch.'
     );
@@ -1253,6 +1260,13 @@ export function getDb(): DatabaseState {
   if (cachedDb) return cachedDb;
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+  if (IS_VERCEL && !fs.existsSync(DB_FILE) && fs.existsSync(BUNDLED_DB_FILE)) {
+    try {
+      fs.copyFileSync(BUNDLED_DB_FILE, DB_FILE);
+    } catch {
+      // Fall through to seed state
+    }
   }
   if (fs.existsSync(DB_FILE)) {
     try {
@@ -1307,6 +1321,11 @@ export function saveDb(): void {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
   const tmpFile = `${DB_FILE}.tmp`;
-  fs.writeFileSync(tmpFile, JSON.stringify(cachedDb, null, 2), 'utf-8');
-  fs.renameSync(tmpFile, DB_FILE);
+  try {
+    fs.writeFileSync(tmpFile, JSON.stringify(cachedDb, null, 2), 'utf-8');
+    fs.renameSync(tmpFile, DB_FILE);
+  } catch (err) {
+    // Keep serving from memory if the filesystem is unwritable.
+    console.error('[structura] Failed to persist JSON store:', err);
+  }
 }
