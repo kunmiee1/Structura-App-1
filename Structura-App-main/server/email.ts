@@ -190,10 +190,19 @@ export interface SendResult {
   skipped?: boolean;
 }
 
+/**
+ * Demo/sample people use addresses on the reserved `.invalid` TLD (RFC 2606).
+ * Never send to them: it would only bounce and hurt the sender reputation.
+ */
+export function isDeliverableAddress(address: string | undefined | null): boolean {
+  const a = String(address || '').trim().toLowerCase();
+  return Boolean(a) && !a.endsWith('.invalid');
+}
+
 export async function sendEmail(message: OutgoingEmail): Promise<SendResult> {
   const apiKey = (process.env.RESEND_API_KEY || '').trim();
-  const to = (Array.isArray(message.to) ? message.to : [message.to]).filter(Boolean);
-  if (!to.length) return { ok: false, error: 'No recipient' };
+  const to = (Array.isArray(message.to) ? message.to : [message.to]).filter(isDeliverableAddress);
+  if (!to.length) return { ok: false, skipped: true, error: 'No deliverable recipient' };
   if (!apiKey) {
     console.warn(`[structura] RESEND_API_KEY not set; skipped email "${message.subject}" to ${to.join(', ')}`);
     return { ok: false, skipped: true, error: 'Email is not configured (RESEND_API_KEY missing).' };
@@ -222,6 +231,9 @@ export async function sendEmail(message: OutgoingEmail): Promise<SendResult> {
 export async function sendBatch(
   messages: OutgoingEmail[]
 ): Promise<{ sent: number; failed: number; errors: string[] }> {
+  messages = messages.filter((m) =>
+    (Array.isArray(m.to) ? m.to : [m.to]).every(isDeliverableAddress)
+  );
   const apiKey = (process.env.RESEND_API_KEY || '').trim();
   if (!apiKey) {
     return { sent: 0, failed: messages.length, errors: ['Email is not configured (RESEND_API_KEY missing).'] };

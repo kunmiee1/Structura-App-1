@@ -897,52 +897,21 @@ export function PublicSite({
                     Sign in to StructuraHQ
                   </h1>
                   <p className="mt-1.5 text-sm text-[#664954] dark:text-[#C9A9B4]">
-                    Choose your portal or continue with Google.
+                    Use your work email. We'll take you straight to your workspace, client portal or admin console.
                   </p>
 
-                  {/* Google OAuth Button */}
-                  <button
-                    type="button"
-                    onClick={() => handleGoogleAuth()}
-                    disabled={googleBusy || authBusy}
-                    className="mt-6 w-full py-3 px-4 rounded-full border border-[#DFCED3] dark:border-[#4D1D30] bg-white dark:bg-[#220812] hover:bg-[#FAF6F7] dark:hover:bg-[#2D0C19] text-sm font-semibold text-[#2A0815] dark:text-[#F9EFF2] inline-flex items-center justify-center gap-2.5 transition-colors shadow-xs disabled:opacity-60"
-                  >
-                    <GoogleGlyph />
-                    <span>{googleBusy ? 'Connecting to Google...' : 'Continue with Google'}</span>
-                  </button>
-
-                  <div className="my-5 flex items-center gap-3 text-xs text-[#8C6D77] dark:text-[#A98391]">
-                    <span className="h-px flex-1 bg-[#EFE3E7] dark:bg-[#341120]" />
-                    <span>or sign in with email</span>
-                    <span className="h-px flex-1 bg-[#EFE3E7] dark:bg-[#341120]" />
-                  </div>
-
-                  {/* 3-Portal Switcher */}
-                  <div className="mb-4">
-                    <SegmentedTabs
-                      value={portalMode}
-                      onChange={switchPortalMode}
-                      className="w-full justify-between"
-                      items={[
-                        { value: 'company', label: 'Company', tone: 'rose' },
-                        { value: 'superadmin', label: 'SuperAdmin', tone: 'sand' },
-                        { value: 'client', label: 'Client Portal', tone: 'lavender' },
-                      ]}
-                    />
-                  </div>
-
                   {authError && (
-                    <div className="mb-4 p-3 rounded-xl bg-[#FBEAEF] dark:bg-[#421324] border border-[#F1C7D4] dark:border-[#752742] text-xs sm:text-sm text-[#6F1634] dark:text-[#FAD6E2]">
+                    <div className="mt-6 -mb-2 p-3 rounded-xl bg-[#FBEAEF] dark:bg-[#421324] border border-[#F1C7D4] dark:border-[#752742] text-xs sm:text-sm text-[#6F1634] dark:text-[#FAD6E2]">
                       {authError}
                     </div>
                   )}
                   {authInfo && !authError && (
-                    <div className="mb-4 p-3 rounded-xl bg-[#E9F7F0] dark:bg-[#103022] border border-[#C2E5D4] dark:border-[#216144] text-xs sm:text-sm text-[#135438] dark:text-[#BFEFD7]">
+                    <div className="mt-6 -mb-2 p-3 rounded-xl bg-[#E9F7F0] dark:bg-[#103022] border border-[#C2E5D4] dark:border-[#216144] text-xs sm:text-sm text-[#135438] dark:text-[#BFEFD7]">
                       {authInfo}
                     </div>
                   )}
 
-                  <form onSubmit={handleLoginSubmit} className="space-y-4">
+                  <form onSubmit={handleLoginSubmit} className="mt-6 space-y-4">
                     <div>
                       <label className="block text-xs font-semibold text-[#664954] dark:text-[#C9A9B4] mb-1.5">
                         Work Email

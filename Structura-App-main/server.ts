@@ -20,7 +20,7 @@ import {
   type DatabaseState,
 } from './server/db.ts';
 import { createClient } from '@supabase/supabase-js';
-import { appUrl, emails, isEmailConfigured, renderEmail, sendBatch, sendEmail, logoUrl } from './server/email.ts';
+import { appUrl, emails, isDeliverableAddress, isEmailConfigured, renderEmail, sendBatch, sendEmail, logoUrl } from './server/email.ts';
 import {
   createCheckoutOrder,
   isNombaConfigured,
@@ -3542,7 +3542,7 @@ function broadcastRecipients(
   audience: string,
   recipientIds: unknown
 ): Array<{ email: string; fullName: string }> {
-  const active = db.profiles.filter((p) => p.isActive && p.email.includes('@'));
+  const active = db.profiles.filter((p) => p.isActive && p.email.includes('@') && isDeliverableAddress(p.email));
   let list = active;
   if (audience === 'workspace_owners') {
     const ownerIds = new Set(db.workspaces.map((w) => w.ownerId));
@@ -3584,7 +3584,7 @@ app.get('/api/superadmin/email/recipients', requireSuperAdmin, (_req, res) => {
   const db = getDb();
   const ownerIds = new Set(db.workspaces.map((w) => w.ownerId));
   const recipients = db.profiles
-    .filter((p) => p.isActive)
+    .filter((p) => p.isActive && isDeliverableAddress(p.email))
     .map((p) => {
       const wsIds = db.workspaceMembers.filter((m) => m.userId === p.id).map((m) => m.workspaceId);
       return {
