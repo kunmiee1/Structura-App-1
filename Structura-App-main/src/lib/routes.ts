@@ -28,6 +28,7 @@ const workspaceSlugs: Record<string, string> = {
   tasks: 'tasks',
   projects: 'projects',
   calendar: 'calendar',
+  attendance: 'attendance',
   chat: 'messages',
   crm: 'pipeline',
   clients: 'clients',

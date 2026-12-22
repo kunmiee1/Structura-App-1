@@ -8,6 +8,7 @@ import {
   Calendar,
   CheckSquare,
   ChevronDown,
+  Clock,
   CreditCard,
   ExternalLink,
   FolderKanban,
@@ -51,6 +52,7 @@ import {
 import { AdminSettingsModule } from './AdminSettingsModule';
 import { AiTaskAssistantDrawer } from './AiTaskAssistantDrawer';
 import { AnalyticsReportsModule } from './AnalyticsReportsModule';
+import { AttendanceModule } from './AttendanceModule';
 import { BillingModule } from './BillingModule';
 import { ClientPortalOverview } from './ClientPortalModule';
 import { ClientsModule } from './ClientsModule';
@@ -77,6 +79,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'tasks', label: 'Tasks', group: 'core', icon: CheckSquare },
   { id: 'projects', label: 'Projects', group: 'core', icon: FolderKanban },
   { id: 'calendar', label: 'Calendar', group: 'core', icon: Calendar },
+  { id: 'attendance', label: 'Attendance', group: 'core', icon: Clock, internalOnly: true },
   { id: 'chat', label: 'Messages', group: 'core', icon: MessageSquare },
   {
     id: 'crm',
@@ -901,6 +904,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
               {activeTab === 'files' && <FilesModule />}
               {activeTab === 'chat' && <ChatModule />}
               {activeTab === 'calendar' && <CalendarModule />}
+              {activeTab === 'attendance' && !isClient && <AttendanceModule />}
               {activeTab === 'billing' && <BillingModule />}
               {activeTab === 'analytics' &&
                 !isClient &&

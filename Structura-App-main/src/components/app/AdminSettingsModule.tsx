@@ -99,6 +99,7 @@ export function AdminSettingsModule() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [showInvite, setShowInvite] = useState(false);
+  const [inviteError, setInviteError] = useState<string | null>(null);
   const [inviteForm, setInviteForm] = useState({
     fullName: '',
     email: '',
@@ -211,7 +212,13 @@ export function AdminSettingsModule() {
   const handleInviteMember = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!wsId) return;
-    await apiRequest('/api/admin/members', { method: 'POST', body: JSON.stringify(inviteForm) }, wsId);
+    setInviteError(null);
+    try {
+      await apiRequest('/api/admin/members', { method: 'POST', body: JSON.stringify(inviteForm) }, wsId);
+    } catch (err) {
+      setInviteError(err instanceof Error ? err.message : 'Could not add this member.');
+      return;
+    }
     setShowInvite(false);
     setInviteForm({ fullName: '', email: '', jobTitle: 'Operations Consultant', roleKey: 'member' });
     await load();
@@ -220,11 +227,16 @@ export function AdminSettingsModule() {
   const handleToggleMemberStatus = async (m: WorkspaceMember) => {
     if (!wsId) return;
     const nextStatus = m.status === 'active' ? 'deactivated' : 'active';
-    await apiRequest(
-      `/api/admin/members/${m.id}`,
-      { method: 'PATCH', body: JSON.stringify({ status: nextStatus }) },
-      wsId
-    );
+    try {
+      await apiRequest(
+        `/api/admin/members/${m.id}`,
+        { method: 'PATCH', body: JSON.stringify({ status: nextStatus }) },
+        wsId
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not update this member.');
+      return;
+    }
     await load();
   };
 
@@ -735,7 +747,10 @@ export function AdminSettingsModule() {
       {/* INVITE MEMBER DRAWER */}
       <SlideOverDrawer
         open={showInvite}
-        onClose={() => setShowInvite(false)}
+        onClose={() => {
+          setShowInvite(false);
+          setInviteError(null);
+        }}
         title="Invite Member"
         icon={Users}
         tone="sage"
@@ -759,6 +774,11 @@ export function AdminSettingsModule() {
         }
       >
         <form id="invite-member-form" onSubmit={handleInviteMember} className="space-y-4">
+          {inviteError && (
+            <div className="rounded-2xl px-4 py-3 text-sm bg-[#FDF0F3] text-[#9F1F44] dark:bg-[#3A1624] dark:text-[#F4B8CA]">
+              {inviteError}
+            </div>
+          )}
           <div>
             <label className="block text-xs font-semibold mb-1.5">Full Name</label>
             <input

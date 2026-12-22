@@ -5,6 +5,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getSupabaseAdminClient } from './supabase.ts';
 import type {
+  AttendanceRecord,
   AuditLog,
   CalendarEvent,
   ChatMessage,
@@ -64,6 +65,7 @@ export interface DatabaseState {
   auditLogs: AuditLog[];
   contactInquiries: ContactInquiry[];
   emailBroadcasts?: EmailBroadcast[];
+  attendanceRecords?: AttendanceRecord[];
 }
 
 export interface EmailBroadcast {
@@ -1307,6 +1309,10 @@ function normalizeState(parsed: DatabaseState): { state: DatabaseState; dirty: b
     parsed.emailBroadcasts = [];
     dirty = true;
   }
+  if (!Array.isArray(parsed.attendanceRecords)) {
+    parsed.attendanceRecords = [];
+    dirty = true;
+  }
   for (const plan of parsed.pricingPlans) {
     if (!plan.featureFlags) {
       plan.featureFlags = {
@@ -1378,6 +1384,7 @@ function createCleanState(): DatabaseState {
     auditLogs: [],
     contactInquiries: [],
     emailBroadcasts: [],
+    attendanceRecords: [],
   };
 }
 

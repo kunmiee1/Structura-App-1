@@ -1961,6 +1961,262 @@ app.delete('/api/calendar/:id', requireWorkspace, requireInternalRole, (req: Aut
 });
 
 // ---------------------------------------------------------------------------
+// Staff seats & Time Attendance
+// ---------------------------------------------------------------------------
+
+/** Staff = admins and team members. Clients never use a seat. */
+function isStaffRole(roleKey: string) {
+  return roleKey === 'admin' || roleKey === 'member';
+}
+
+function workspaceSeatLimit(workspaceId: string): { limit: number | null; planName: string | null } {
+  const { activePlan } = resolveWorkspacePlanState(workspaceId);
+  const limit = Number(activePlan?.seatLimit);
+  return {
+    limit: Number.isFinite(limit) && limit > 0 ? limit : null,
+    planName: activePlan?.name || null,
+  };
+}
+
+/** Staff memberships that hold a seat (everything except deactivated), oldest first, owner first. */
+function seatHoldingStaff(workspaceId: string) {
+  const db = getDb();
+  const ownerId = db.workspaces.find((w) => w.id === workspaceId)?.ownerId;
+  return db.workspaceMembers
+    .filter((m) => m.workspaceId === workspaceId && isStaffRole(m.roleKey) && m.status !== 'deactivated')
+    .sort((a, b) => {
+      if (a.userId === ownerId) return -1;
+      if (b.userId === ownerId) return 1;
+      return a.joinedAt.localeCompare(b.joinedAt);
+    });
+}
+
+function seatLimitError(workspaceId: string): string | null {
+  const { limit, planName } = workspaceSeatLimit(workspaceId);
+  if (limit === null) return null;
+  if (seatHoldingStaff(workspaceId).length >= limit) {
+    return `Your ${planName || 'current'} plan includes ${limit} staff seat${limit === 1 ? '' : 's'} and all are in use. Deactivate a team member or upgrade your plan to add more staff.`;
+  }
+  return null;
+}
+
+/**
+ * Staff allowed to clock in: active staff within the plan's seat limit.
+ * If a workspace has more staff than seats (e.g. after a downgrade), the
+ * owner and the earliest-joined staff keep access.
+ */
+function attendanceEligibleUserIds(workspaceId: string): Set<string> {
+  const { limit } = workspaceSeatLimit(workspaceId);
+  const active = seatHoldingStaff(workspaceId).filter((m) => m.status === 'active');
+  return new Set((limit === null ? active : active.slice(0, limit)).map((m) => m.userId));
+}
+
+function attendanceRecords() {
+  const db = getDb();
+  if (!Array.isArray(db.attendanceRecords)) db.attendanceRecords = [];
+  return db.attendanceRecords;
+}
+
+function recordMinutes(rec: { clockInAt: string; clockOutAt?: string }, from?: number, to?: number) {
+  let start = Date.parse(rec.clockInAt);
+  let end = rec.clockOutAt ? Date.parse(rec.clockOutAt) : Date.now();
+  if (from !== undefined) start = Math.max(start, from);
+  if (to !== undefined) end = Math.min(end, to);
+  return end > start ? Math.round((end - start) / 60000) : 0;
+}
+
+function parseRangeParam(value: unknown, fallback: number) {
+  const t = typeof value === 'string' ? Date.parse(value) : NaN;
+  return Number.isFinite(t) ? t : fallback;
+}
+
+function canManageAttendance(req: AuthedRequest) {
+  return req.tenant!.permissions.includes('users.manage');
+}
+
+function cleanNote(value: unknown) {
+  return String(value ?? '').trim().slice(0, 280) || undefined;
+}
+
+function attendanceIneligibleReason(req: AuthedRequest): string | null {
+  const { user, workspace, membership } = req.tenant!;
+  if (user.platformRole === 'superadmin' && membership.id.startsWith('wm_super_')) {
+    return 'Super Admin accounts do not clock in to company workspaces.';
+  }
+  if (!isStaffRole(membership.roleKey)) return 'Only staff can clock in.';
+  if (!attendanceEligibleUserIds(workspace.id).has(user.id)) {
+    const { limit } = workspaceSeatLimit(workspace.id);
+    return `Your company's plan covers ${limit ?? 0} staff seats and they are all in use. Ask your admin to free a seat or upgrade the plan.`;
+  }
+  return null;
+}
+
+app.get('/api/attendance', requireWorkspace, requireInternalRole, (req: AuthedRequest, res) => {
+  const db = getDb();
+  const wsId = req.tenant!.workspace.id;
+  const userId = req.tenant!.user.id;
+  const canManage = canManageAttendance(req);
+  const now = Date.now();
+  const to = parseRangeParam(req.query.to, now + 60_000);
+  const from = parseRangeParam(req.query.from, now - 7 * 86_400_000);
+  const todayStart = parseRangeParam(req.query.todayStart, now - 86_400_000);
+  const weekStart = parseRangeParam(req.query.weekStart, now - 7 * 86_400_000);
+
+  const all = attendanceRecords().filter((r) => r.workspaceId === wsId);
+  const overlaps = (r: { clockInAt: string; clockOutAt?: string }) =>
+    Date.parse(r.clockInAt) < to && (r.clockOutAt ? Date.parse(r.clockOutAt) : now) > from;
+
+  const mine = all.filter((r) => r.userId === userId);
+  const myOpen = mine.find((r) => !r.clockOutAt) || null;
+  const reason = attendanceIneligibleReason(req);
+
+  const inRange = all
+    .filter((r) => (canManage || r.userId === userId) && overlaps(r))
+    .sort((a, b) => b.clockInAt.localeCompare(a.clockInAt))
+    .slice(0, 1000);
+
+  const eligible = attendanceEligibleUserIds(wsId);
+  const staff = canManage
+    ? seatHoldingStaff(wsId)
+        .filter((m) => m.status === 'active')
+        .map((m) => {
+          const profile = db.profiles.find((p) => p.id === m.userId);
+          const records = all.filter((r) => r.userId === m.userId);
+          return {
+            userId: m.userId,
+            memberId: m.id,
+            fullName: profile?.fullName || 'Team member',
+            email: profile?.email || '',
+            jobTitle: profile?.jobTitle || '',
+            roleKey: m.roleKey,
+            canClock: eligible.has(m.userId),
+            openRecord: records.find((r) => !r.clockOutAt) || null,
+            minutesInRange: records.reduce((sum, r) => sum + recordMinutes(r, from, to), 0),
+          };
+        })
+    : [];
+
+  const { limit, planName } = workspaceSeatLimit(wsId);
+  res.json({
+    canManage,
+    seats: { used: seatHoldingStaff(wsId).length, limit, planName },
+    me: {
+      eligible: !reason,
+      reason: reason || undefined,
+      openRecord: myOpen,
+      todayMinutes: mine.reduce((s, r) => s + recordMinutes(r, todayStart, now), 0),
+      weekMinutes: mine.reduce((s, r) => s + recordMinutes(r, weekStart, now), 0),
+    },
+    records: inRange,
+    staff,
+  });
+});
+
+app.post('/api/attendance/clock-in', requireWorkspace, requireInternalRole, (req: AuthedRequest, res) => {
+  const reason = attendanceIneligibleReason(req);
+  if (reason) return res.status(403).json({ error: reason, code: 'ATTENDANCE_NOT_ELIGIBLE' });
+  const wsId = req.tenant!.workspace.id;
+  const userId = req.tenant!.user.id;
+  const records = attendanceRecords();
+  const open = records.find((r) => r.workspaceId === wsId && r.userId === userId && !r.clockOutAt);
+  if (open) return res.status(409).json({ error: 'You are already clocked in.', record: open });
+  const record = {
+    id: newId('att'),
+    workspaceId: wsId,
+    userId,
+    clockInAt: new Date().toISOString(),
+    clockInNote: cleanNote(req.body?.note),
+  };
+  records.push(record);
+  saveDb();
+  res.status(201).json({ record });
+});
+
+app.post('/api/attendance/clock-out', requireWorkspace, requireInternalRole, (req: AuthedRequest, res) => {
+  const wsId = req.tenant!.workspace.id;
+  const userId = req.tenant!.user.id;
+  const record = attendanceRecords().find(
+    (r) => r.workspaceId === wsId && r.userId === userId && !r.clockOutAt
+  );
+  if (!record) return res.status(409).json({ error: 'You are not clocked in.' });
+  record.clockOutAt = new Date().toISOString();
+  record.clockOutNote = cleanNote(req.body?.note);
+  saveDb();
+  res.json({ record });
+});
+
+app.patch(
+  '/api/attendance/:id',
+  requireWorkspace,
+  requirePermission('users.manage'),
+  (req: AuthedRequest, res) => {
+    const wsId = req.tenant!.workspace.id;
+    const record = attendanceRecords().find((r) => r.id === req.params.id && r.workspaceId === wsId);
+    if (!record) return res.status(404).json({ error: 'Attendance entry not found' });
+    const { clockInAt, clockOutAt, editNote } = req.body ?? {};
+    const nextIn = clockInAt !== undefined ? Date.parse(String(clockInAt)) : Date.parse(record.clockInAt);
+    const nextOut =
+      clockOutAt === undefined
+        ? record.clockOutAt
+          ? Date.parse(record.clockOutAt)
+          : null
+        : clockOutAt === null || clockOutAt === ''
+          ? null
+          : Date.parse(String(clockOutAt));
+    if (!Number.isFinite(nextIn) || (nextOut !== null && !Number.isFinite(nextOut))) {
+      return res.status(400).json({ error: 'Enter valid clock-in and clock-out times.' });
+    }
+    if (nextIn > Date.now() + 60_000 || (nextOut !== null && nextOut > Date.now() + 60_000)) {
+      return res.status(400).json({ error: 'Times cannot be in the future.' });
+    }
+    if (nextOut !== null && nextOut <= nextIn) {
+      return res.status(400).json({ error: 'Clock-out must be after clock-in.' });
+    }
+    if (nextOut === null) {
+      const otherOpen = attendanceRecords().find(
+        (r) => r.id !== record.id && r.workspaceId === wsId && r.userId === record.userId && !r.clockOutAt
+      );
+      if (otherOpen) return res.status(409).json({ error: 'This person already has an open entry.' });
+    }
+    const before = { clockInAt: record.clockInAt, clockOutAt: record.clockOutAt || '' };
+    record.clockInAt = new Date(nextIn).toISOString();
+    record.clockOutAt = nextOut === null ? undefined : new Date(nextOut).toISOString();
+    record.editedById = req.tenant!.user.id;
+    record.editedAt = new Date().toISOString();
+    record.editNote = cleanNote(editNote) || record.editNote;
+    saveDb();
+    logAudit(wsId, req.tenant!.user, 'ATTENDANCE_EDITED', 'attendance', record.id, {
+      userId: record.userId,
+      fromClockIn: before.clockInAt,
+      fromClockOut: before.clockOutAt,
+      toClockIn: record.clockInAt,
+      toClockOut: record.clockOutAt || '',
+    });
+    res.json({ record });
+  }
+);
+
+app.delete(
+  '/api/attendance/:id',
+  requireWorkspace,
+  requirePermission('users.manage'),
+  (req: AuthedRequest, res) => {
+    const wsId = req.tenant!.workspace.id;
+    const records = attendanceRecords();
+    const idx = records.findIndex((r) => r.id === req.params.id && r.workspaceId === wsId);
+    if (idx === -1) return res.status(404).json({ error: 'Attendance entry not found' });
+    const [removed] = records.splice(idx, 1);
+    saveDb();
+    logAudit(wsId, req.tenant!.user, 'ATTENDANCE_DELETED', 'attendance', removed.id, {
+      userId: removed.userId,
+      clockInAt: removed.clockInAt,
+      clockOutAt: removed.clockOutAt || '',
+    });
+    res.json({ ok: true });
+  }
+);
+
+// ---------------------------------------------------------------------------
 // CRM & Sales Pipeline Endpoints
 // ---------------------------------------------------------------------------
 app.get(
@@ -2687,6 +2943,10 @@ app.post(
     const db = getDb();
     const wsId = req.tenant!.workspace.id;
     const normalizedEmail = String(email).trim().toLowerCase();
+    if (isStaffRole(String(roleKey || 'member'))) {
+      const seatError = seatLimitError(wsId);
+      if (seatError) return res.status(403).json({ error: seatError, code: 'SEAT_LIMIT_REACHED' });
+    }
     let profile = db.profiles.find((p) => p.email.toLowerCase() === normalizedEmail);
     if (!profile) {
       profile = {
@@ -2754,6 +3014,14 @@ app.patch(
       (m) => m.id === req.params.id && m.workspaceId === wsId
     );
     if (!member) return res.status(404).json({ error: 'Member not found' });
+    const nextRole = String(req.body?.roleKey || member.roleKey);
+    const nextStatus = String(req.body?.status || member.status);
+    const holdsSeatNow = isStaffRole(member.roleKey) && member.status !== 'deactivated';
+    const holdsSeatAfter = isStaffRole(nextRole) && nextStatus !== 'deactivated';
+    if (!holdsSeatNow && holdsSeatAfter) {
+      const seatError = seatLimitError(wsId);
+      if (seatError) return res.status(403).json({ error: seatError, code: 'SEAT_LIMIT_REACHED' });
+    }
     if (req.body?.roleKey) member.roleKey = req.body.roleKey;
     if (req.body?.status) member.status = req.body.status;
     if (req.body?.customRoleId !== undefined) member.customRoleId = req.body.customRoleId || undefined;

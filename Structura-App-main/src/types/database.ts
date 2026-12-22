@@ -412,3 +412,43 @@ export interface SuperAdminTenantSummary {
   paidRevenue: number;
   outstandingRevenue: number;
 }
+
+export interface AttendanceRecord {
+  id: string;
+  workspaceId: string;
+  userId: string;
+  clockInAt: string;
+  clockOutAt?: string;
+  clockInNote?: string;
+  clockOutNote?: string;
+  /** Set when a manager corrects or closes the entry. */
+  editedById?: string;
+  editedAt?: string;
+  editNote?: string;
+}
+
+export interface AttendanceStaffStatus {
+  userId: string;
+  memberId: string;
+  fullName: string;
+  email: string;
+  jobTitle: string;
+  roleKey: RoleKey;
+  canClock: boolean;
+  openRecord: AttendanceRecord | null;
+  minutesInRange: number;
+}
+
+export interface AttendanceSummary {
+  canManage: boolean;
+  seats: { used: number; limit: number | null; planName: string | null };
+  me: {
+    eligible: boolean;
+    reason?: string;
+    openRecord: AttendanceRecord | null;
+    todayMinutes: number;
+    weekMinutes: number;
+  };
+  records: AttendanceRecord[];
+  staff: AttendanceStaffStatus[];
+}
