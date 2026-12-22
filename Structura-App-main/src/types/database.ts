@@ -363,6 +363,10 @@ export interface PaymentTransaction {
   status: 'pending' | 'success' | 'failed';
   createdAt: string;
   verifiedAt?: string;
+  provider?: 'nomba' | 'paystack';
+  checkoutUrl?: string;
+  nombaOrderId?: string;
+  payerUserId?: string;
 }
 
 export interface NotificationItem {

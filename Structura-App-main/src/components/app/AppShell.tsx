@@ -23,6 +23,7 @@ import {
   PanelLeftOpen,
   Plus,
   Search,
+  Send,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -59,6 +60,8 @@ import { OverviewModule } from './OverviewModule';
 import { ProjectsModule, TasksModule } from './ProjectsTasksModule';
 import { FilesModule, SopsModule } from './SopsFilesModule';
 import { SuperAdminModule } from './SuperAdminModule';
+import { SuperAdminEmailCenter } from './SuperAdminEmailCenter';
+import { NombaPaymentReturn } from './NombaCheckoutModal';
 
 interface NavItem {
   id: string;
@@ -99,7 +102,7 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 const SUPERADMIN_NAV: {
-  id: 'sa_overview' | 'sa_companies' | 'sa_plans' | 'sa_inquiries';
+  id: 'sa_overview' | 'sa_companies' | 'sa_plans' | 'sa_inquiries' | 'sa_emails';
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
@@ -107,6 +110,7 @@ const SUPERADMIN_NAV: {
   { id: 'sa_companies', label: 'Companies', icon: Building2 },
   { id: 'sa_plans', label: 'Plans', icon: Layers },
   { id: 'sa_inquiries', label: 'Inquiries', icon: Mail },
+  { id: 'sa_emails', label: 'Email Center', icon: Send },
 ];
 
 const NAV_GROUPS: { key: NavItem['group']; label: string }[] = [
@@ -133,7 +137,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
     isSuperAdmin ? 'superadmin' : 'workspace'
   );
   const [saTab, setSaTab] = useState<
-    'sa_overview' | 'sa_companies' | 'sa_plans' | 'sa_inquiries'
+    'sa_overview' | 'sa_companies' | 'sa_plans' | 'sa_inquiries' | 'sa_emails'
   >(() => {
     const tab = appRouteFromPath(window.location.pathname)?.tab;
     return SUPERADMIN_NAV.find((item) => item.id === tab)?.id ?? 'sa_overview';
@@ -232,7 +236,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
     if (window.location.pathname !== path) window.history.pushState(null, '', path);
   };
   const navigateToSuperadminTab = (
-    tab: 'sa_overview' | 'sa_companies' | 'sa_plans' | 'sa_inquiries'
+    tab: 'sa_overview' | 'sa_companies' | 'sa_plans' | 'sa_inquiries' | 'sa_emails'
   ) => {
     setSaTab(tab);
     setShellMode('superadmin');
@@ -848,10 +852,14 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
         {/* Main Content Viewport */}
         <main className="flex-1 px-3.5 pt-4 pb-28 sm:px-6 sm:pt-6 lg:px-8 lg:py-7 max-w-[1520px] w-full mx-auto min-w-0">
           {shellMode === 'superadmin' ? (
-            <SuperAdminModule
-              activeSection={saTab}
-              onInspectWorkspace={handleInspectWorkspace}
-            />
+            saTab === 'sa_emails' ? (
+              <SuperAdminEmailCenter />
+            ) : (
+              <SuperAdminModule
+                activeSection={saTab}
+                onInspectWorkspace={handleInspectWorkspace}
+              />
+            )
           ) : (
             <>
               {activeTab === 'overview' &&
@@ -1208,6 +1216,8 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
         availableTasks={workspaceTasks}
         onTaskUpdated={() => setWorkspaceRefreshTick((n) => n + 1)}
       />
+
+      <NombaPaymentReturn />
 
       {/* AI Upgrade Modal when on Standard plan */}
       <Modal

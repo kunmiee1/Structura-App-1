@@ -40,7 +40,7 @@ import {
   ToggleSwitch,
   type BentoKpiItem,
 } from '../ui/StructuraMark';
-import { PaystackCheckoutModal, type PaystackCheckoutTarget } from './PaystackCheckoutModal';
+import { NombaCheckoutModal, type NombaCheckoutTarget } from './NombaCheckoutModal';
 
 interface DraftLineItem {
   description: string;
@@ -63,7 +63,7 @@ export function BillingModule() {
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
   const [showCreateInvoice, setShowCreateInvoice] = useState(false);
   const [inspectedInvoiceId, setInspectedInvoiceId] = useState<string | null>(null);
-  const [checkoutTarget, setCheckoutTarget] = useState<PaystackCheckoutTarget | null>(null);
+  const [checkoutTarget, setCheckoutTarget] = useState<NombaCheckoutTarget | null>(null);
   const [exporting, setExporting] = useState<'png' | 'pdf' | null>(null);
 
   // Per-client customizable export options
@@ -348,7 +348,7 @@ export function BillingModule() {
                 ? [{ value: 'profile' as const, label: 'Billing Profile', tone: 'lavender' as const }]
                 : []),
               ...(can('billing.read')
-                ? [{ value: 'subscription' as const, label: 'Plans & Paystack', tone: 'sand' as const }]
+                ? [{ value: 'subscription' as const, label: 'Plans & Payments', tone: 'sand' as const }]
                 : []),
             ]}
           />
@@ -626,7 +626,7 @@ export function BillingModule() {
                 <span className="capitalize">{subscription?.billingCycle || 'monthly'}</span>
               </h2>
               <p className="text-xs text-[#70555E] dark:text-[#C2A4AE] mt-1">
-                Renews {subscription?.currentPeriodEnd || 'Monthly'} · Powered by Paystack (Test Mode)
+                Renews {subscription?.currentPeriodEnd || 'Monthly'} · Payments by Nomba
               </p>
             </div>
             <div className="inline-flex items-center p-1 rounded-full bg-[#FFFDFB] dark:bg-[#230D16] border border-[#E3D6C9] dark:border-[#421C2B] self-start">
@@ -707,7 +707,7 @@ export function BillingModule() {
                         setCheckoutTarget({
                           purpose: 'subscription_upgrade',
                           title: `Upgrade to ${p.name}`,
-                          subtitle: `${billingCycle === 'annual' ? 'Annual' : 'Monthly'} Paystack checkout`,
+                          subtitle: `${billingCycle === 'annual' ? 'Annual' : 'Monthly'} secure checkout`,
                           amount: price,
                           planId: p.id,
                           billingCycle,
@@ -723,7 +723,7 @@ export function BillingModule() {
                     >
                       {isCurrent && subscription?.billingCycle === billingCycle
                         ? 'Current Plan'
-                        : `Pay via Paystack`}
+                        : `Pay with Nomba`}
                     </button>
                   )}
                 </div>
@@ -731,10 +731,10 @@ export function BillingModule() {
             })}
           </div>
 
-          {/* Paystack Transactions Table */}
+          {/* Payment Transactions Table */}
           <div className="bento-card overflow-hidden">
             <div className="px-6 py-4 border-b border-[#E6D9CC] dark:border-[#3E1A28] flex items-center justify-between">
-              <h3 className="text-base font-semibold">Paystack Payment History</h3>
+              <h3 className="text-base font-semibold">Payment History</h3>
               <span className="text-xs text-[#70555E] dark:text-[#C2A4AE]">
                 {transactions.length} records
               </span>
@@ -754,7 +754,7 @@ export function BillingModule() {
                   {transactions.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="py-8 text-center text-xs text-[#70555E] dark:text-[#C2A4AE]">
-                        No Paystack transactions yet.
+                        No payments yet.
                       </td>
                     </tr>
                   ) : (
@@ -831,10 +831,10 @@ export function BillingModule() {
                         invoiceId: inspectedInvoice.id,
                       })
                     }
-                    className="px-4 py-2 text-xs font-semibold rounded-full bg-[#0BA4DB] text-white hover:bg-[#0994C7] inline-flex items-center gap-1.5"
+                    className="px-4 py-2 text-xs font-semibold rounded-full btn-burgundy inline-flex items-center gap-1.5"
                   >
                     <CreditCard className="w-3.5 h-3.5" />
-                    <span>Paystack Test</span>
+                    <span>Pay online</span>
                   </button>
                 )}
                 {can('invoices.write') && inspectedInvoice.status === 'draft' && (
@@ -1269,7 +1269,7 @@ export function BillingModule() {
       </SlideOverDrawer>
 
       {/* PAYSTACK TEST CHECKOUT MODAL */}
-      <PaystackCheckoutModal
+      <NombaCheckoutModal
         open={Boolean(checkoutTarget)}
         target={checkoutTarget}
         onClose={() => setCheckoutTarget(null)}

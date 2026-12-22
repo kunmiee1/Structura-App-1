@@ -44,12 +44,16 @@ interface AuthContextValue {
   refreshNotifications: () => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
   demoLogin: (role: 'superadmin' | 'admin' | 'member' | 'client') => Promise<void>;
+  /** Returns 'verify' when an email code must be entered, 'signedIn' otherwise. */
   signup: (payload: {
     fullName: string;
     email: string;
     password: string;
     workspaceName: string;
-  }) => Promise<void>;
+  }) => Promise<'verify' | 'signedIn'>;
+  verifyEmail: (email: string, token: string) => Promise<void>;
+  resendCode: (email: string, purpose: 'signup' | 'recovery') => Promise<string>;
+  resetPassword: (email: string, token: string, password: string) => Promise<boolean>;
   signInWithGoogle: (workspaceName?: string) => Promise<void>;
   logout: () => Promise<void>;
   switchWorkspace: (workspaceId: string) => Promise<void>;
@@ -256,12 +260,50 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     password: string;
     workspaceName: string;
   }) => {
-    const data = await apiRequest<SessionState>('/api/auth/signup', {
+    const data = await apiRequest<SessionState & { pendingVerification?: boolean }>(
+      '/api/auth/signup',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+    if (data.pendingVerification) return 'verify';
+    applySession(data);
+    await refreshNotifications(data.activeWorkspace.id);
+    return 'signedIn';
+  };
+
+  const verifyEmail = async (email: string, token: string) => {
+    const data = await apiRequest<SessionState>('/api/auth/verify-email', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ email, token }),
     });
     applySession(data);
     await refreshNotifications(data.activeWorkspace.id);
+  };
+
+  const resendCode = async (email: string, purpose: 'signup' | 'recovery') => {
+    const data = await apiRequest<{ message: string }>('/api/auth/resend-code', {
+      method: 'POST',
+      body: JSON.stringify({ email, purpose }),
+    });
+    return data.message;
+  };
+
+  const resetPassword = async (email: string, token: string, password: string) => {
+    const data = await apiRequest<{ ok: boolean; session?: SessionState }>(
+      '/api/auth/reset-password',
+      {
+        method: 'POST',
+        body: JSON.stringify({ email, token, password }),
+      }
+    );
+    if (data.session) {
+      applySession(data.session);
+      await refreshNotifications(data.session.activeWorkspace.id);
+      return true;
+    }
+    return false;
   };
 
   const signInWithGoogle = async (workspaceName?: string) => {
@@ -366,6 +408,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         refreshNotifications: () => refreshNotifications(session?.activeWorkspace.id),
         login,
         demoLogin,
+        verifyEmail,
+        resendCode,
+        resetPassword,
         signup,
         signInWithGoogle,
         logout,

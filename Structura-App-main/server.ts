@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -12,7 +13,21 @@ import {
   newId,
   saveDb,
   verifyPassword,
+  withRequestState,
+  finalizeRequestState,
+  queueBackgroundTask,
+  StateConflictError,
+  type DatabaseState,
 } from './server/db.ts';
+import { createClient } from '@supabase/supabase-js';
+import { appUrl, emails, isEmailConfigured, renderEmail, sendBatch, sendEmail, logoUrl } from './server/email.ts';
+import {
+  createCheckoutOrder,
+  isNombaConfigured,
+  nombaMode,
+  verifyCheckoutOrder,
+  verifyWebhookSignature,
+} from './server/nomba.ts';
 import type { PlanFeatureFlags, PlanFeatureKey } from './src/types/database.ts';
 import {
   clearSessionCookies,
@@ -47,6 +62,267 @@ import {
 const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '5mb' }));
+
+// ---------------------------------------------------------------------------
+// Per-request app state: load from Supabase (production) and persist changes
+// before the response is sent, so data survives serverless restarts.
+// ---------------------------------------------------------------------------
+app.use('/api', (req, res, next) => {
+  let settled = false;
+  withRequestState(
+    () =>
+      new Promise<void>((resolve) => {
+        const finish = () => {
+          if (!settled) {
+            settled = true;
+            resolve();
+          }
+        };
+        const originalSend = res.send.bind(res);
+        let finalizing = false;
+        res.send = ((body?: unknown) => {
+          if (finalizing) return originalSend(body as never);
+          finalizing = true;
+          finalizeRequestState()
+            .then(() => originalSend(body as never))
+            .catch((err) => {
+              console.error('[structura] failed to persist request state:', err);
+              const conflict = err instanceof StateConflictError;
+              res.status(conflict ? 409 : 500).type('application/json');
+              originalSend(
+                JSON.stringify({
+                  error: conflict
+                    ? err.message
+                    : 'We could not save your changes. Please try again.',
+                }) as never
+              );
+            })
+            .finally(finish);
+          return res;
+        }) as typeof res.send;
+        res.on('close', finish);
+        next();
+      })
+  ).catch((err) => {
+    console.error('[structura] failed to load request state:', err);
+    if (!res.headersSent) {
+      res.status(503).json({ error: 'Service is temporarily unavailable. Please try again shortly.' });
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Shared helpers: auth clients, Super Admin emails, workspace provisioning, mail
+// ---------------------------------------------------------------------------
+
+/** A fresh Supabase client per auth call, so no user session is shared between requests. */
+function freshAuthClient() {
+  const url = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
+  const key = (
+    process.env.SUPABASE_PUBLISHABLE_KEY ||
+    process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    process.env.VITE_SUPABASE_ANON_KEY ||
+    ''
+  ).trim();
+  if (!url || !key) return null;
+  return createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
+}
+
+function superAdminEmails(): string[] {
+  return (process.env.SUPERADMIN_EMAILS || '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+/** Promote configured Super Admin emails on sign-in. */
+function applyPlatformRole(user: { email: string; platformRole?: string }) {
+  if (superAdminEmails().includes(user.email.toLowerCase()) && user.platformRole !== 'superadmin') {
+    user.platformRole = 'superadmin';
+    saveDb();
+  }
+}
+
+function localPasswordsAllowed(): boolean {
+  return process.env.NODE_ENV !== 'production' || process.env.STRUCTURA_ALLOW_LOCAL_PASSWORDS === 'true';
+}
+
+function randomPassword(): string {
+  return crypto.randomBytes(24).toString('base64url');
+}
+
+function isoDaysFromNow(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Queue an email to be sent before this response finishes (never blocks errors). */
+function mail(to: string | string[] | undefined | null, message: { subject: string; html: string; replyTo?: string }) {
+  const list = (Array.isArray(to) ? to : [to]).filter((x): x is string => Boolean(x && x.includes('@')));
+  if (!list.length) return;
+  queueBackgroundTask(
+    Promise.all(list.map((addr) => sendEmail({ to: addr, ...message }))).then((results) => {
+      for (const r of results) if (!r.ok && !r.skipped) console.error('[structura] email failed:', r.error);
+    })
+  );
+}
+
+function workspaceAdmins(db: DatabaseState, workspaceId: string) {
+  const ids = new Set(
+    db.workspaceMembers
+      .filter((m) => m.workspaceId === workspaceId && m.roleKey === 'admin' && m.status === 'active')
+      .map((m) => m.userId)
+  );
+  return db.profiles.filter((p) => ids.has(p.id) && p.isActive);
+}
+
+/** Create a workspace (with default roles, membership, subscription, channel) owned by a profile. */
+function createWorkspaceForOwner(
+  db: DatabaseState,
+  ownerId: string,
+  opts: {
+    name: string;
+    billingEmail: string;
+    industry?: string;
+    address?: string;
+    planId?: string;
+    billingCycle?: 'monthly' | 'annual';
+    channelTitle?: string;
+  }
+) {
+  const wsId = newId('ws');
+  const roleAdminId = newId('role');
+  const slug =
+    opts.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '') +
+    '-' +
+    Math.floor(Math.random() * 900 + 100);
+  const workspace = {
+    id: wsId,
+    name: opts.name,
+    slug,
+    industry: opts.industry || 'Professional Services',
+    website: '',
+    billingEmail: opts.billingEmail,
+    address: opts.address || 'Lagos, Nigeria',
+    currency: 'NGN',
+    ownerId,
+    createdAt: new Date().toISOString(),
+  };
+  db.workspaces.push(workspace);
+  db.roles.push(
+    {
+      id: roleAdminId,
+      workspaceId: wsId,
+      name: 'Workspace Admin',
+      slug: 'admin',
+      description: 'Full administrative control',
+      isSystem: true,
+      permissions: ALL_PERMISSIONS,
+    },
+    {
+      id: newId('role'),
+      workspaceId: wsId,
+      name: 'Delivery Lead',
+      slug: 'member',
+      description: 'Standard team delivery permissions',
+      isSystem: true,
+      permissions: MEMBER_DEFAULT_PERMISSIONS,
+    },
+    {
+      id: newId('role'),
+      workspaceId: wsId,
+      name: 'Client Portal User',
+      slug: 'client',
+      description: 'Isolated client portal access',
+      isSystem: true,
+      permissions: CLIENT_DEFAULT_PERMISSIONS,
+    }
+  );
+  db.workspaceMembers.push({
+    id: newId('wm'),
+    workspaceId: wsId,
+    userId: ownerId,
+    roleKey: 'admin',
+    customRoleId: roleAdminId,
+    status: 'active',
+    joinedAt: new Date().toISOString(),
+  });
+  const cycle = opts.billingCycle === 'annual' ? 'annual' : 'monthly';
+  db.subscriptions.push({
+    id: newId('sub'),
+    workspaceId: wsId,
+    planId: opts.planId || 'plan_foundation',
+    billingCycle: cycle,
+    status: 'active',
+    currentPeriodEnd: isoDaysFromNow(cycle === 'annual' ? 365 : 30),
+  });
+  db.conversations.push({
+    id: newId('conv'),
+    workspaceId: wsId,
+    channelType: 'internal',
+    title: opts.channelTitle || 'General Team Operations',
+  });
+  return workspace;
+}
+
+/** Create a profile + their own workspace for a newly verified account. */
+function provisionNewAccount(
+  db: DatabaseState,
+  opts: { id: string; email: string; fullName: string; avatarUrl?: string; workspaceName?: string }
+) {
+  const user = {
+    id: opts.id,
+    email: opts.email,
+    fullName: opts.fullName,
+    avatarUrl: opts.avatarUrl || '/src/assets/images/avatar_admin_user_1795368211943.jpg',
+    jobTitle: 'Workspace Owner',
+    phone: '',
+    timezone: 'Africa/Lagos',
+    platformRole: 'user' as const,
+    isActive: true,
+    createdAt: new Date().toISOString(),
+  };
+  db.profiles.push(user);
+  db.credentials.push({ userId: user.id, passwordHash: hashPassword(randomPassword()) });
+  const workspace = createWorkspaceForOwner(db, user.id, {
+    name: (opts.workspaceName || '').trim() || `${opts.fullName}'s Workspace`,
+    billingEmail: opts.email,
+  });
+  saveDb();
+  mail(user.email, emails.welcome(user.fullName, workspace.name));
+  return user;
+}
+
+/**
+ * Make sure an email has a Supabase Auth account (for invited people), and return a
+ * one-time code they can use to set their password. Returns undefined when Supabase
+ * admin access is unavailable.
+ */
+async function ensureAuthAccountWithSetupCode(email: string, fullName: string): Promise<string | undefined> {
+  const admin = isServerSupabaseAdminConfigured() ? getSupabaseAdminClient() : null;
+  if (!admin) return undefined;
+  const { error: createError } = await admin.auth.admin.createUser({
+    email,
+    password: randomPassword(),
+    email_confirm: true,
+    user_metadata: { full_name: fullName },
+  });
+  if (createError && !/already|registered|exists/i.test(createError.message)) {
+    console.error('[structura] could not create auth user for invite:', createError.message);
+    return undefined;
+  }
+  const { data, error } = await admin.auth.admin.generateLink({ type: 'recovery', email });
+  if (error) {
+    console.error('[structura] could not generate setup code:', error.message);
+    return undefined;
+  }
+  return data.properties?.email_otp || undefined;
+}
 
 // CSRF protection for cookie-authenticated API mutations
 app.use('/api', (req, res, next) => {
@@ -117,6 +393,11 @@ app.post('/api/contact', (req, res) => {
   };
   db.contactInquiries.unshift(inquiry);
   saveDb();
+  const superAdmins = db.profiles
+    .filter((p) => p.platformRole === 'superadmin' && p.isActive)
+    .map((p) => p.email);
+  mail(Array.from(new Set([...superAdmins, ...superAdminEmails()])), emails.contactInquiryAdmin(inquiry));
+  mail(inquiry.email, emails.contactAcknowledgement(inquiry.name));
   res.status(201).json({ inquiry, message: 'Thank you. Your inquiry has been recorded.' });
 });
 
@@ -330,52 +611,52 @@ app.post('/api/auth/login', async (req, res) => {
   }
   const normalizedEmail = String(email).trim().toLowerCase();
   const db = getDb();
-  let user = db.profiles.find(
-    (p) => p.email.toLowerCase() === normalizedEmail
-  );
+  let user = db.profiles.find((p) => p.email.toLowerCase() === normalizedEmail);
 
-  // If Supabase Auth is configured and user is not in local cache or authenticates via Supabase
-  if (isServerSupabaseConfigured()) {
-    const publicClient = getSupabasePublicClient();
-    if (publicClient) {
-      const { data: sbAuth, error: sbErr } = await publicClient.auth.signInWithPassword({
-        email: normalizedEmail,
-        password: String(password),
-      });
-      if (!sbErr && sbAuth.user) {
-        if (!user) {
-          user = {
-            id: sbAuth.user.id,
-            email: normalizedEmail,
-            fullName:
-              String(sbAuth.user.user_metadata?.full_name || normalizedEmail.split('@')[0]),
-            avatarUrl: '/src/assets/images/avatar_admin_user_1795368211943.jpg',
-            jobTitle: 'Workspace Member',
-            phone: '',
-            timezone: 'America/Los_Angeles',
-            isActive: true,
-            createdAt: new Date().toISOString(),
-          };
-          db.profiles.push(user);
-          db.credentials.push({ userId: user.id, passwordHash: hashPassword(String(password)) });
-          saveDb();
-        }
-        const payload = buildSessionPayload(user.id);
-        if (payload) {
-          setSessionCookie(res, user.id, payload.activeWorkspace.id, req);
-          return res.json(payload);
-        }
+  const sb = isServerSupabaseConfigured() ? freshAuthClient() : null;
+  let authenticated = false;
+  if (sb) {
+    const { data, error } = await sb.auth.signInWithPassword({
+      email: normalizedEmail,
+      password: String(password),
+    });
+    if (!error && data.user) {
+      authenticated = true;
+      if (!user) {
+        const meta = (data.user.user_metadata || {}) as Record<string, unknown>;
+        user = provisionNewAccount(db, {
+          id: data.user.id,
+          email: normalizedEmail,
+          fullName: String(meta.full_name || normalizedEmail.split('@')[0]),
+          workspaceName: typeof meta.workspace_name === 'string' ? meta.workspace_name : undefined,
+        });
       }
+    } else if (error && /not confirmed/i.test(error.message)) {
+      return res.status(403).json({
+        error: 'Please verify your email first. Enter the code we sent you.',
+        code: 'EMAIL_NOT_CONFIRMED',
+        email: normalizedEmail,
+      });
+    }
+  }
+
+  if (!authenticated) {
+    // Local password check is for development/demo accounts only.
+    const cred = user ? db.credentials.find((c) => c.userId === user!.id) : undefined;
+    if (
+      !localPasswordsAllowed() ||
+      !user ||
+      !cred ||
+      !verifyPassword(String(password), cred.passwordHash)
+    ) {
+      return res.status(401).json({ error: 'Incorrect email or password.' });
     }
   }
 
   if (!user || !user.isActive) {
-    return res.status(401).json({ error: 'Invalid credentials or deactivated account.' });
+    return res.status(403).json({ error: 'This account is deactivated.' });
   }
-  const cred = db.credentials.find((c) => c.userId === user.id);
-  if (!cred || !verifyPassword(String(password), cred.passwordHash)) {
-    return res.status(401).json({ error: 'Invalid credentials.' });
-  }
+  applyPlatformRole(user);
   const payload = buildSessionPayload(user.id);
   if (!payload) {
     return res.status(403).json({ error: 'No active workspace membership found.' });
@@ -407,129 +688,115 @@ app.post('/api/auth/demo-login', (req, res) => {
 
 app.post('/api/auth/signup', async (req, res) => {
   const { fullName, email, password, workspaceName } = req.body ?? {};
-  if (!fullName || !email || !password || String(password).length < 6) {
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  if (!fullName || !String(fullName).trim() || !normalizedEmail.includes('@') || String(password || '').length < 8) {
     return res.status(400).json({
-      error: 'Full name, valid email, and password (min 6 characters) are required.',
+      error: 'Full name, a valid email, and a password of at least 8 characters are required.',
     });
   }
+  const sb = freshAuthClient();
+  if (!sb) {
+    return res.status(503).json({ error: 'Sign-up is temporarily unavailable. Please try again later.' });
+  }
   const db = getDb();
-  const normalizedEmail = String(email).trim().toLowerCase();
   if (db.profiles.some((p) => p.email.toLowerCase() === normalizedEmail)) {
-    return res.status(409).json({ error: 'An account with this email already exists.' });
+    return res.status(409).json({ error: 'An account with this email already exists. Please sign in.' });
   }
-
-  let userId = newId('usr');
-  // Optionally create real Supabase Auth user & sync workspace when configured
-  if (isServerSupabaseAdminConfigured()) {
-    const admin = getSupabaseAdminClient();
-    if (admin) {
-      const { data: sbUser, error: sbCreateErr } = await admin.auth.admin.createUser({
-        email: normalizedEmail,
-        password: String(password),
-        email_confirm: true,
-        user_metadata: { full_name: String(fullName).trim() },
-      });
-      if (!sbCreateErr && sbUser.user) {
-        userId = sbUser.user.id;
-      }
-    }
-  }
-
-  const wsId = newId('ws');
-  const roleAdminId = newId('role');
-  const roleMemberId = newId('role');
-  const roleClientId = newId('role');
-  const wsName = String(workspaceName || `${fullName}'s Workspace`).trim();
-  const slug =
-    wsName
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '') +
-    '-' +
-    Math.floor(Math.random() * 900 + 100);
-
-  db.profiles.push({
-    id: userId,
+  const { data, error } = await sb.auth.signUp({
     email: normalizedEmail,
-    fullName: String(fullName).trim(),
-    avatarUrl: '/src/assets/images/avatar_admin_user_1795368211943.jpg',
-    jobTitle: 'Workspace Owner',
-    phone: '',
-    timezone: 'Africa/Lagos',
-    platformRole: 'user',
-    isActive: true,
-    createdAt: new Date().toISOString(),
-  });
-  db.credentials.push({ userId, passwordHash: hashPassword(String(password)) });
-  db.workspaces.push({
-    id: wsId,
-    name: wsName,
-    slug,
-    industry: 'Professional Services',
-    website: '',
-    billingEmail: normalizedEmail,
-    address: 'Lagos, Nigeria',
-    currency: 'NGN',
-    ownerId: userId,
-    createdAt: new Date().toISOString(),
-  });
-  db.roles.push(
-    {
-      id: roleAdminId,
-      workspaceId: wsId,
-      name: 'Workspace Admin',
-      slug: 'admin',
-      description: 'Full administrative control',
-      isSystem: true,
-      permissions: ALL_PERMISSIONS,
+    password: String(password),
+    options: {
+      data: {
+        full_name: String(fullName).trim(),
+        workspace_name: String(workspaceName || '').trim(),
+      },
+      emailRedirectTo: `${appUrl()}/login`,
     },
-    {
-      id: roleMemberId,
-      workspaceId: wsId,
-      name: 'Delivery Lead',
-      slug: 'member',
-      description: 'Standard team delivery permissions',
-      isSystem: true,
-      permissions: MEMBER_DEFAULT_PERMISSIONS,
-    },
-    {
-      id: roleClientId,
-      workspaceId: wsId,
-      name: 'Client Portal User',
-      slug: 'client',
-      description: 'Isolated client portal access',
-      isSystem: true,
-      permissions: CLIENT_DEFAULT_PERMISSIONS,
+  });
+  if (error) {
+    const rateLimited = /rate limit|too many/i.test(error.message);
+    return res.status(rateLimited ? 429 : 400).json({
+      error: rateLimited
+        ? 'Too many attempts. Please wait a minute and try again.'
+        : error.message,
+    });
+  }
+  // Supabase returns a user with no identities when the email is already registered.
+  if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+    return res.status(409).json({ error: 'An account with this email already exists. Please sign in.' });
+  }
+  if (data.session && data.user) {
+    // Email confirmation disabled on the project: sign in straight away.
+    const user = provisionNewAccount(db, {
+      id: data.user.id,
+      email: normalizedEmail,
+      fullName: String(fullName).trim(),
+      workspaceName: String(workspaceName || ''),
+    });
+    applyPlatformRole(user);
+    const payload = buildSessionPayload(user.id);
+    if (payload) {
+      setSessionCookie(res, user.id, payload.activeWorkspace.id, req);
+      return res.status(201).json(payload);
     }
-  );
-  db.workspaceMembers.push({
-    id: newId('wm'),
-    workspaceId: wsId,
-    userId,
-    roleKey: 'admin',
-    customRoleId: roleAdminId,
-    status: 'active',
-    joinedAt: new Date().toISOString(),
+  }
+  res.status(202).json({
+    pendingVerification: true,
+    email: normalizedEmail,
+    message: `We sent a 6-digit code to ${normalizedEmail}. Enter it to verify your email.`,
   });
-  db.subscriptions.push({
-    id: newId('sub'),
-    workspaceId: wsId,
-    planId: 'plan_foundation',
-    billingCycle: 'monthly',
-    status: 'active',
-    currentPeriodEnd: '2026-12-22',
-  });
-  db.conversations.push({
-    id: newId('conv'),
-    workspaceId: wsId,
-    channelType: 'internal',
-    title: 'General Team Operations',
-  });
-  saveDb();
+});
 
-  const payload = buildSessionPayload(userId, wsId);
-  setSessionCookie(res, userId, wsId, req);
-  res.status(201).json(payload);
+app.post('/api/auth/verify-email', async (req, res) => {
+  const { email, token } = req.body ?? {};
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  const code = String(token || '').replace(/\s+/g, '');
+  if (!normalizedEmail || !/^\d{6,10}$/.test(code)) {
+    return res.status(400).json({ error: 'Enter the code from your email.' });
+  }
+  const sb = freshAuthClient();
+  if (!sb) return res.status(503).json({ error: 'Verification is temporarily unavailable.' });
+  let result = await sb.auth.verifyOtp({ email: normalizedEmail, token: code, type: 'email' });
+  if (result.error) {
+    result = await sb.auth.verifyOtp({ email: normalizedEmail, token: code, type: 'signup' });
+  }
+  if (result.error || !result.data.user) {
+    return res.status(400).json({ error: 'That code is invalid or has expired. Request a new one.' });
+  }
+  const authUser = result.data.user;
+  const db = getDb();
+  let user = db.profiles.find((p) => p.email.toLowerCase() === normalizedEmail);
+  if (!user) {
+    const meta = (authUser.user_metadata || {}) as Record<string, unknown>;
+    user = provisionNewAccount(db, {
+      id: authUser.id,
+      email: normalizedEmail,
+      fullName: String(meta.full_name || normalizedEmail.split('@')[0]),
+      workspaceName: typeof meta.workspace_name === 'string' ? meta.workspace_name : undefined,
+    });
+  }
+  if (!user.isActive) return res.status(403).json({ error: 'This account is deactivated.' });
+  applyPlatformRole(user);
+  const payload = buildSessionPayload(user.id);
+  if (!payload) return res.status(403).json({ error: 'No active workspace membership found.' });
+  setSessionCookie(res, user.id, payload.activeWorkspace.id, req);
+  res.json(payload);
+});
+
+app.post('/api/auth/resend-code', async (req, res) => {
+  const { email, purpose } = req.body ?? {};
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  if (!normalizedEmail.includes('@')) return res.status(400).json({ error: 'A valid email is required.' });
+  const sb = freshAuthClient();
+  if (!sb) return res.status(503).json({ error: 'Email codes are temporarily unavailable.' });
+  const { error } =
+    purpose === 'recovery'
+      ? await sb.auth.resetPasswordForEmail(normalizedEmail, { redirectTo: `${appUrl()}/forgot-password` })
+      : await sb.auth.resend({ type: 'signup', email: normalizedEmail });
+  if (error && /rate limit|too many|seconds/i.test(error.message)) {
+    return res.status(429).json({ error: 'Please wait a minute before requesting another code.' });
+  }
+  res.json({ ok: true, message: `If ${normalizedEmail} needs a code, a new one is on its way.` });
 });
 
 app.post('/api/auth/oauth-session', async (req, res) => {
@@ -579,100 +846,15 @@ app.post('/api/auth/oauth-session', async (req, res) => {
   let user = db.profiles.find((p) => p.email.toLowerCase() === resolvedEmail);
 
   if (!user) {
-    const userId = verified.sub || newId('usr');
-    const displayName = resolvedName || resolvedEmail.split('@')[0];
-    const wsId = newId('ws');
-    const roleAdminId = newId('role');
-    const roleMemberId = newId('role');
-    const roleClientId = newId('role');
-    const wsName = String(workspaceName || `${displayName}'s Workspace`).trim();
-    const slug =
-      wsName
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/(^-|-$)/g, '') +
-      '-' +
-      Math.floor(Math.random() * 900 + 100);
-
-    user = {
-      id: userId,
+    user = provisionNewAccount(db, {
+      id: verified.sub || newId('usr'),
       email: resolvedEmail,
-      fullName: displayName,
+      fullName: resolvedName || resolvedEmail.split('@')[0],
       avatarUrl: resolvedAvatar,
-      jobTitle: 'Workspace Owner',
-      phone: '',
-      timezone: 'Africa/Lagos',
-      platformRole: 'user',
-      isActive: true,
-      createdAt: new Date().toISOString(),
-    };
-    db.profiles.push(user);
-    db.workspaces.push({
-      id: wsId,
-      name: wsName,
-      slug,
-      industry: 'Professional Services',
-      website: '',
-      billingEmail: resolvedEmail,
-      address: 'Lagos, Nigeria',
-      currency: 'NGN',
-      ownerId: userId,
-      createdAt: new Date().toISOString(),
+      workspaceName: typeof workspaceName === 'string' ? workspaceName : undefined,
     });
-    db.roles.push(
-      {
-        id: roleAdminId,
-        workspaceId: wsId,
-        name: 'Workspace Admin',
-        slug: 'admin',
-        description: 'Full administrative control',
-        isSystem: true,
-        permissions: ALL_PERMISSIONS,
-      },
-      {
-        id: roleMemberId,
-        workspaceId: wsId,
-        name: 'Delivery Lead',
-        slug: 'member',
-        description: 'Standard team delivery permissions',
-        isSystem: true,
-        permissions: MEMBER_DEFAULT_PERMISSIONS,
-      },
-      {
-        id: roleClientId,
-        workspaceId: wsId,
-        name: 'Client Portal User',
-        slug: 'client',
-        description: 'Isolated client portal access',
-        isSystem: true,
-        permissions: CLIENT_DEFAULT_PERMISSIONS,
-      }
-    );
-    db.workspaceMembers.push({
-      id: newId('wm'),
-      workspaceId: wsId,
-      userId,
-      roleKey: 'admin',
-      customRoleId: roleAdminId,
-      status: 'active',
-      joinedAt: new Date().toISOString(),
-    });
-    db.subscriptions.push({
-      id: newId('sub'),
-      workspaceId: wsId,
-      planId: 'plan_foundation',
-      billingCycle: 'monthly',
-      status: 'active',
-      currentPeriodEnd: '2026-12-22',
-    });
-    db.conversations.push({
-      id: newId('conv'),
-      workspaceId: wsId,
-      channelType: 'internal',
-      title: 'General Team Operations',
-    });
-    saveDb();
   }
+  applyPlatformRole(user);
 
   if (!user.isActive) {
     return res.status(403).json({ error: 'This account is deactivated.' });
@@ -691,25 +873,86 @@ app.post('/api/auth/logout', (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/auth/forgot-password', (req, res) => {
+app.post('/api/auth/forgot-password', async (req, res) => {
   const { email } = req.body ?? {};
-  if (!email) return res.status(400).json({ error: 'Email is required.' });
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  if (!normalizedEmail.includes('@')) return res.status(400).json({ error: 'Email is required.' });
+  const genericMessage = `If an account exists for ${normalizedEmail}, we've emailed a 6-digit reset code.`;
+  const sb = freshAuthClient();
+  if (!sb) return res.status(503).json({ error: 'Password reset is temporarily unavailable.' });
+
+  // Accounts created before Supabase Auth: give them an auth account so the code can be sent.
   const db = getDb();
-  const user = db.profiles.find(
-    (p) => p.email.toLowerCase() === String(email).trim().toLowerCase()
-  );
-  if (user) {
-    const cred = db.credentials.find((c) => c.userId === user.id);
-    if (cred) {
-      cred.resetToken = newId('rst');
-      cred.resetExpiresAt = new Date(Date.now() + 1000 * 60 * 30).toISOString();
-      saveDb();
+  const profile = db.profiles.find((p) => p.email.toLowerCase() === normalizedEmail);
+  const admin = isServerSupabaseAdminConfigured() ? getSupabaseAdminClient() : null;
+  if (profile && admin) {
+    const { error: createError } = await admin.auth.admin.createUser({
+      email: normalizedEmail,
+      password: randomPassword(),
+      email_confirm: true,
+      user_metadata: { full_name: profile.fullName },
+    });
+    if (createError && !/already|registered|exists/i.test(createError.message)) {
+      console.error('[structura] forgot-password createUser:', createError.message);
     }
   }
-  res.json({
-    ok: true,
-    message: 'If an account matches that email, password reset instructions have been issued.',
+
+  const { error } = await sb.auth.resetPasswordForEmail(normalizedEmail, {
+    redirectTo: `${appUrl()}/forgot-password`,
   });
+  if (error && /rate limit|too many|seconds/i.test(error.message)) {
+    return res.status(429).json({ error: 'Please wait a minute before requesting another code.' });
+  }
+  if (error) console.error('[structura] resetPasswordForEmail:', error.message);
+  res.json({ ok: true, message: genericMessage });
+});
+
+app.post('/api/auth/reset-password', async (req, res) => {
+  const { email, token, password } = req.body ?? {};
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  const code = String(token || '').replace(/\s+/g, '');
+  if (!normalizedEmail || !/^\d{6,10}$/.test(code)) {
+    return res.status(400).json({ error: 'Enter the code from your email.' });
+  }
+  if (String(password || '').length < 8) {
+    return res.status(400).json({ error: 'Your new password must be at least 8 characters.' });
+  }
+  const sb = freshAuthClient();
+  const admin = isServerSupabaseAdminConfigured() ? getSupabaseAdminClient() : null;
+  if (!sb || !admin) return res.status(503).json({ error: 'Password reset is temporarily unavailable.' });
+  const { data, error } = await sb.auth.verifyOtp({ email: normalizedEmail, token: code, type: 'recovery' });
+  if (error || !data.user) {
+    return res.status(400).json({ error: 'That code is invalid or has expired. Request a new one.' });
+  }
+  const { error: updateError } = await admin.auth.admin.updateUserById(data.user.id, {
+    password: String(password),
+  });
+  if (updateError) {
+    return res.status(400).json({ error: updateError.message || 'Could not update your password.' });
+  }
+  const db = getDb();
+  const profile = db.profiles.find((p) => p.email.toLowerCase() === normalizedEmail);
+  if (!profile) {
+    return res.json({ ok: true, message: 'Your password has been updated. You can now sign in.' });
+  }
+  const cred = db.credentials.find((c) => c.userId === profile.id);
+  if (cred) {
+    cred.passwordHash = hashPassword(String(password));
+    cred.resetToken = undefined;
+    cred.resetExpiresAt = undefined;
+  }
+  saveDb();
+  mail(profile.email, emails.passwordChanged(profile.fullName));
+  if (!profile.isActive) {
+    return res.json({ ok: true, message: 'Your password has been updated.' });
+  }
+  applyPlatformRole(profile);
+  const payload = buildSessionPayload(profile.id);
+  if (!payload) {
+    return res.json({ ok: true, message: 'Your password has been updated. You can now sign in.' });
+  }
+  setSessionCookie(res, profile.id, payload.activeWorkspace.id, req);
+  res.json({ ok: true, message: 'Your password has been updated.', session: payload });
 });
 
 app.patch('/api/auth/profile', requireWorkspace, (req: AuthedRequest, res) => {
@@ -1104,6 +1347,18 @@ app.put('/api/onboarding/:clientId', requireWorkspace, (req: AuthedRequest, res)
   }
   saveDb();
   logAudit(wsId, req.tenant!.user, submitFinal ? 'ONBOARDING_SUBMITTED' : 'ONBOARDING_SAVED', 'onboarding', submission.id);
+  if (submitFinal) {
+    for (const admin of workspaceAdmins(db, wsId)) {
+      mail(
+        admin.email,
+        emails.onboardingSubmitted({
+          adminName: admin.fullName,
+          clientName: client.businessName || client.name,
+          workspaceName: req.tenant!.workspace.name,
+        })
+      );
+    }
+  }
   res.json({ submission, client });
 });
 
@@ -1133,6 +1388,17 @@ app.post(
     }
     saveDb();
     logAudit(wsId, req.tenant!.user, `ONBOARDING_${decision.toUpperCase()}`, 'onboarding', submission.id);
+    if (client?.email) {
+      mail(
+        client.email,
+        emails.onboardingReviewed({
+          name: client.name,
+          workspaceName: req.tenant!.workspace.name,
+          approved: decision === 'approved',
+          notes: submission.reviewerNotes,
+        })
+      );
+    }
     res.json({ submission, client });
   }
 );
@@ -1248,6 +1514,30 @@ app.get('/api/tasks', requireWorkspace, (req: AuthedRequest, res) => {
   res.json({ tasks });
 });
 
+function notifyTaskAssignee(
+  db: DatabaseState,
+  task: { assigneeId?: string; title: string; projectId?: string; dueDate?: string; priority?: string },
+  actor: { id: string; fullName: string },
+  workspaceName: string
+) {
+  if (!task.assigneeId || task.assigneeId === actor.id) return;
+  const assignee = db.profiles.find((p) => p.id === task.assigneeId && p.isActive);
+  if (!assignee) return;
+  const project = task.projectId ? db.projects.find((pr) => pr.id === task.projectId) : undefined;
+  mail(
+    assignee.email,
+    emails.taskAssigned({
+      name: assignee.fullName,
+      taskTitle: task.title,
+      projectName: project?.name,
+      dueDate: task.dueDate,
+      priority: task.priority,
+      assignerName: actor.fullName,
+      workspaceName,
+    })
+  );
+}
+
 app.post(
   '/api/tasks',
   requireWorkspace,
@@ -1280,6 +1570,7 @@ app.post(
     db.tasks.unshift(task);
     saveDb();
     logAudit(wsId, req.tenant!.user, 'TASK_CREATED', 'task', task.id, { title: task.title });
+    notifyTaskAssignee(db, task, req.tenant!.user, req.tenant!.workspace.name);
     res.status(201).json({ task });
   }
 );
@@ -1294,6 +1585,7 @@ app.patch(
     const wsId = req.tenant!.workspace.id;
     const task = db.tasks.find((t) => t.id === req.params.id && t.workspaceId === wsId);
     if (!task) return res.status(404).json({ error: 'Task not found' });
+    const previousAssignee = task.assigneeId;
     const fields = ['title', 'description', 'projectId', 'clientId', 'status', 'priority', 'assigneeId', 'dueDate', 'clientVisible'] as const;
     for (const k of fields) {
       if (req.body?.[k] !== undefined) {
@@ -1301,6 +1593,9 @@ app.patch(
       }
     }
     saveDb();
+    if (task.assigneeId && task.assigneeId !== previousAssignee) {
+      notifyTaskAssignee(db, task, req.tenant!.user, req.tenant!.workspace.name);
+    }
     res.json({ task });
   }
 );
@@ -1894,9 +2189,25 @@ app.patch(
     ) {
       return res.status(403).json({ error: 'Insufficient permission to modify invoice status' });
     }
+    const previousStatus = invoice.status;
     invoice.status = status;
     saveDb();
     logAudit(wsId, req.tenant!.user, `INVOICE_${status.toUpperCase()}`, 'invoice', invoice.id);
+    if (status === 'sent' && previousStatus !== 'sent') {
+      const client = db.clients.find((c) => c.id === invoice.clientId && c.workspaceId === wsId);
+      if (client?.email) {
+        mail(
+          client.email,
+          emails.invoiceIssued({
+            clientName: client.name,
+            workspaceName: req.tenant!.workspace.name,
+            invoiceNumber: invoice.invoiceNumber,
+            amount: invoice.totalAmount,
+            dueDate: invoice.dueDate,
+          })
+        );
+      }
+    }
     res.json({ invoice });
   }
 );
@@ -1912,169 +2223,36 @@ app.get('/api/billing', requireWorkspace, (req: AuthedRequest, res) => {
     plans: db.pricingPlans,
     subscription,
     transactions,
-    paystackConfigured: Boolean(process.env.PAYSTACK_SECRET_KEY),
-    paystackMode: process.env.PAYSTACK_SECRET_KEY?.startsWith('sk_live_') ? 'live' : 'test',
+    paymentProvider: 'nomba',
+    paymentsConfigured: isNombaConfigured(),
+    paymentMode: nombaMode() === 'live' ? 'live' : 'test',
   });
 });
 
 // ---------------------------------------------------------------------------
-// Paystack Payment Initialization & Verification (Test Mode + Live API Ready)
+// Nomba Payments (hosted checkout → verify with Nomba API → apply)
 // ---------------------------------------------------------------------------
-app.post('/api/paystack/initialize', requireWorkspace, async (req: AuthedRequest, res) => {
-  const { purpose, planId, billingCycle, invoiceId, channel } = req.body ?? {};
-  const db = getDb();
-  const ws = req.tenant!.workspace;
-  const user = req.tenant!.user;
-
-  let amountNgn = 0;
-  let targetId = '';
-  let targetLabel = '';
-  const safeChannel: 'card' | 'bank_transfer' | 'ussd' =
-    channel === 'bank_transfer' || channel === 'ussd' ? channel : 'card';
-
-  if (purpose === 'subscription_upgrade') {
-    const plan = db.pricingPlans.find((p) => p.id === planId && p.isActive);
-    if (!plan) return res.status(404).json({ error: 'Selected plan not found.' });
-    const cycle = billingCycle === 'annual' ? 'annual' : 'monthly';
-    amountNgn = cycle === 'annual' ? plan.annualPrice * 12 : plan.monthlyPrice;
-    targetId = `${plan.id}|${cycle}`;
-    targetLabel = `${plan.name} Plan (${cycle === 'annual' ? 'Annual' : 'Monthly'})`;
-  } else if (purpose === 'invoice_payment') {
-    const inv = db.invoices.find((i) => i.id === invoiceId && i.workspaceId === ws.id);
-    if (!inv) return res.status(404).json({ error: 'Invoice not found in workspace.' });
-    if (
-      req.tenant!.membership.roleKey === 'client' &&
-      inv.clientId !== req.tenant!.clientIdForPortal
-    ) {
-      return res.status(403).json({ error: 'Access denied to this invoice.' });
-    }
-    amountNgn = Math.max(100, Math.round(inv.totalAmount));
-    targetId = inv.id;
-    targetLabel = `Invoice ${inv.invoiceNumber}`;
-  } else {
-    return res.status(400).json({ error: 'Invalid Paystack payment purpose.' });
-  }
-
-  const secretKey = process.env.PAYSTACK_SECRET_KEY;
-  const isLive = Boolean(secretKey?.startsWith('sk_live_'));
-  const reference = `PSTK_${isLive ? 'LIVE' : 'TEST'}_${Date.now()}_${Math.floor(
-    1000 + Math.random() * 9000
-  )}`;
-  let authorizationUrl: string | undefined;
-
-  if (secretKey) {
-    try {
-      const initRes = await fetch('https://api.paystack.co/transaction/initialize', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${secretKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          email: ws.billingEmail || user.email,
-          amount: amountNgn * 100,
-          currency: 'NGN',
-          reference,
-          metadata: {
-            workspaceId: ws.id,
-            purpose,
-            targetId,
-          },
-        }),
-      });
-      const initJson = (await initRes.json()) as {
-        status?: boolean;
-        data?: { authorization_url?: string };
-      };
-      if (initJson.status && initJson.data?.authorization_url) {
-        authorizationUrl = initJson.data.authorization_url;
-      }
-    } catch {
-      // Fall back cleanly to built-in test simulation when network/key is unavailable
-    }
-  }
-
-  const tx = {
-    id: newId('pay'),
-    reference,
-    workspaceId: ws.id,
-    workspaceName: ws.name,
-    payerEmail: ws.billingEmail || user.email,
-    purpose: purpose as 'subscription_upgrade' | 'invoice_payment',
-    targetId,
-    targetLabel,
-    amountNgn,
-    channel: safeChannel,
-    mode: (isLive ? 'live' : 'test') as 'test' | 'live',
-    status: 'pending' as const,
-    createdAt: new Date().toISOString(),
-  };
-
-  db.paymentTransactions.unshift(tx);
-  saveDb();
-
-  res.status(201).json({
-    transaction: tx,
-    authorizationUrl,
-    mode: tx.mode,
-    paystackConfigured: Boolean(secretKey),
-  });
-});
-
-app.post('/api/paystack/verify', requireWorkspace, async (req: AuthedRequest, res) => {
-  const { reference, channel } = req.body ?? {};
-  if (!reference || typeof reference !== 'string') {
-    return res.status(400).json({ error: 'Paystack transaction reference is required.' });
-  }
-  const db = getDb();
-  const ws = req.tenant!.workspace;
-  const tx = db.paymentTransactions.find(
-    (t) => t.reference === reference && t.workspaceId === ws.id
-  );
-  if (!tx) return res.status(404).json({ error: 'Payment transaction not found.' });
-
-  const secretKey = process.env.PAYSTACK_SECRET_KEY;
-  if (secretKey && tx.mode === 'live') {
-    try {
-      const verifyRes = await fetch(
-        `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
-        { headers: { Authorization: `Bearer ${secretKey}` } }
-      );
-      const verifyJson = (await verifyRes.json()) as {
-        status?: boolean;
-        data?: { status?: string };
-      };
-      if (!verifyJson.status || verifyJson.data?.status !== 'success') {
-        tx.status = 'failed';
-        saveDb();
-        return res.status(402).json({ error: 'Paystack verification did not confirm payment.' });
-      }
-    } catch {
-      return res.status(502).json({ error: 'Unable to reach Paystack verification endpoint.' });
-    }
-  }
-
-  if (channel === 'card' || channel === 'bank_transfer' || channel === 'ussd') {
-    tx.channel = channel;
-  }
+function applySuccessfulPayment(db: DatabaseState, tx: (typeof db.paymentTransactions)[number]) {
+  if (tx.status === 'success') return { subscription: null, invoice: null, alreadyApplied: true };
   tx.status = 'success';
   tx.verifiedAt = new Date().toISOString();
-
-  let updatedSubscription = null;
-  let updatedInvoice = null;
+  const ws = db.workspaces.find((w) => w.id === tx.workspaceId);
+  const actor =
+    db.profiles.find((p) => p.id === tx.payerUserId) ||
+    db.profiles.find((p) => p.email.toLowerCase() === tx.payerEmail.toLowerCase()) ||
+    ({ id: 'system', email: tx.payerEmail, fullName: 'Customer' } as (typeof db.profiles)[number]);
+  let subscription = null;
+  let invoice = null;
 
   if (tx.purpose === 'subscription_upgrade') {
     const [planId, cycleRaw] = tx.targetId.split('|');
     const cycle = cycleRaw === 'annual' ? 'annual' : 'monthly';
-    const nextEnd = new Date();
-    nextEnd.setDate(nextEnd.getDate() + (cycle === 'annual' ? 365 : 30));
-    const periodEnd = nextEnd.toISOString().slice(0, 10);
-
-    let sub = db.subscriptions.find((s) => s.workspaceId === ws.id);
+    const periodEnd = isoDaysFromNow(cycle === 'annual' ? 365 : 30);
+    let sub = db.subscriptions.find((s) => s.workspaceId === tx.workspaceId);
     if (!sub) {
       sub = {
         id: newId('sub'),
-        workspaceId: ws.id,
+        workspaceId: tx.workspaceId,
         planId: planId || 'plan_operations',
         billingCycle: cycle,
         status: 'active',
@@ -2087,33 +2265,229 @@ app.post('/api/paystack/verify', requireWorkspace, async (req: AuthedRequest, re
       sub.status = 'active';
       sub.currentPeriodEnd = periodEnd;
     }
-    updatedSubscription = sub;
-    logAudit(ws.id, req.tenant!.user, 'PAYSTACK_SUBSCRIPTION_UPGRADED', 'subscription', sub.id, {
+    subscription = sub;
+    logAudit(tx.workspaceId, actor, 'NOMBA_SUBSCRIPTION_UPGRADED', 'subscription', sub.id, {
       reference: tx.reference,
       planId: sub.planId,
       amountNgn: tx.amountNgn,
     });
   } else if (tx.purpose === 'invoice_payment') {
-    const inv = db.invoices.find((i) => i.id === tx.targetId && i.workspaceId === ws.id);
+    const inv = db.invoices.find((i) => i.id === tx.targetId && i.workspaceId === tx.workspaceId);
     if (inv) {
       inv.status = 'paid';
       inv.paymentReference = tx.reference;
-      updatedInvoice = inv;
-      logAudit(ws.id, req.tenant!.user, 'PAYSTACK_INVOICE_PAID', 'invoice', inv.id, {
+      invoice = inv;
+      logAudit(tx.workspaceId, actor, 'NOMBA_INVOICE_PAID', 'invoice', inv.id, {
         reference: tx.reference,
         amountNgn: tx.amountNgn,
       });
     }
   }
-
   saveDb();
+
+  // Receipt to the payer, and a "you've been paid" note to the workspace admins for invoices.
+  mail(
+    tx.payerEmail,
+    emails.paymentReceipt({
+      name: actor.fullName || 'there',
+      description: tx.targetLabel,
+      amount: tx.amountNgn,
+      reference: tx.reference,
+      workspaceName: tx.workspaceName,
+    })
+  );
+  if (tx.purpose === 'invoice_payment' && ws) {
+    for (const admin of workspaceAdmins(db, ws.id)) {
+      if (admin.email.toLowerCase() === tx.payerEmail.toLowerCase()) continue;
+      mail(
+        admin.email,
+        emails.paymentReceivedOwner({
+          ownerName: admin.fullName,
+          payerEmail: tx.payerEmail,
+          description: tx.targetLabel,
+          amount: tx.amountNgn,
+          reference: tx.reference,
+        })
+      );
+    }
+  }
+  return { subscription, invoice, alreadyApplied: false };
+}
+
+/** Ask Nomba about a pending transaction and apply it if paid. */
+async function settleTransaction(db: DatabaseState, tx: (typeof db.paymentTransactions)[number]) {
+  if (tx.status === 'success') return { paid: true, subscription: null, invoice: null };
+  const result = await verifyCheckoutOrder(tx.reference);
+  if (result.paid) {
+    if (result.amountNgn != null && result.amountNgn + 0.01 < tx.amountNgn) {
+      tx.status = 'failed';
+      saveDb();
+      console.error(`[structura] Nomba amount mismatch for ${tx.reference}: paid ${result.amountNgn}, expected ${tx.amountNgn}`);
+      return { paid: false, subscription: null, invoice: null, status: 'AMOUNT_MISMATCH' };
+    }
+    const applied = applySuccessfulPayment(db, tx);
+    return { paid: true, subscription: applied.subscription, invoice: applied.invoice };
+  }
+  if (/FAIL/.test(result.status)) {
+    tx.status = 'failed';
+    saveDb();
+  }
+  return { paid: false, subscription: null, invoice: null, status: result.status };
+}
+
+app.post('/api/payments/initialize', requireWorkspace, async (req: AuthedRequest, res) => {
+  const { purpose, planId, billingCycle, invoiceId, returnPath } = req.body ?? {};
+  const db = getDb();
+  const ws = req.tenant!.workspace;
+  const user = req.tenant!.user;
+
+  let amountNgn = 0;
+  let targetId = '';
+  let targetLabel = '';
+
+  if (purpose === 'subscription_upgrade') {
+    if (!req.tenant!.permissions.includes('billing.write')) {
+      return res.status(403).json({ error: 'Only workspace admins can change the plan.' });
+    }
+    const plan = db.pricingPlans.find((p) => p.id === planId && p.isActive);
+    if (!plan) return res.status(404).json({ error: 'Selected plan not found.' });
+    const cycle = billingCycle === 'annual' ? 'annual' : 'monthly';
+    amountNgn = cycle === 'annual' ? plan.annualPrice * 12 : plan.monthlyPrice;
+    targetId = `${plan.id}|${cycle}`;
+    targetLabel = `${plan.name} Plan (${cycle === 'annual' ? 'Annual' : 'Monthly'})`;
+  } else if (purpose === 'invoice_payment') {
+    const inv = db.invoices.find((i) => i.id === invoiceId && i.workspaceId === ws.id);
+    if (!inv) return res.status(404).json({ error: 'Invoice not found in workspace.' });
+    if (inv.status === 'paid') return res.status(409).json({ error: 'This invoice is already paid.' });
+    if (
+      req.tenant!.membership.roleKey === 'client' &&
+      inv.clientId !== req.tenant!.clientIdForPortal
+    ) {
+      return res.status(403).json({ error: 'Access denied to this invoice.' });
+    }
+    amountNgn = Math.max(100, Math.round(inv.totalAmount));
+    targetId = inv.id;
+    targetLabel = `Invoice ${inv.invoiceNumber}`;
+  } else {
+    return res.status(400).json({ error: 'Invalid payment purpose.' });
+  }
+  if (!(amountNgn > 0)) return res.status(400).json({ error: 'Invalid payment amount.' });
+
+  if (!isNombaConfigured()) {
+    return res.status(503).json({ error: 'Online payments are not available right now. Please try again later.' });
+  }
+
+  const mode = nombaMode() === 'live' ? 'live' : 'test';
+  const reference = `STR${mode === 'live' ? 'L' : 'T'}${Date.now()}${Math.floor(1000 + Math.random() * 9000)}`;
+  const payerEmail = user.email || ws.billingEmail;
+  const safeReturn =
+    typeof returnPath === 'string' && /^\/(workspace|portal)\/[a-z-]+$/.test(returnPath)
+      ? returnPath
+      : req.tenant!.membership.roleKey === 'client'
+        ? '/portal/billing'
+        : '/workspace/billing';
+  const origin = (() => {
+    const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0];
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
+    return host ? `${proto}://${host}` : appUrl();
+  })();
+  const callbackUrl = `${origin}${safeReturn}?payment=nomba&ref=${encodeURIComponent(reference)}`;
+
+  let checkout;
+  try {
+    checkout = await createCheckoutOrder({
+      orderReference: reference,
+      amountNgn,
+      customerEmail: payerEmail,
+      callbackUrl,
+      customerId: user.id,
+      metadata: { workspaceId: ws.id, purpose: String(purpose), targetId },
+    });
+  } catch (err) {
+    console.error('[structura] Nomba checkout error:', err);
+    return res.status(502).json({ error: 'Could not start the payment with Nomba. Please try again.' });
+  }
+
+  const tx = {
+    id: newId('pay'),
+    reference,
+    workspaceId: ws.id,
+    workspaceName: ws.name,
+    payerEmail,
+    payerUserId: user.id,
+    purpose: purpose as 'subscription_upgrade' | 'invoice_payment',
+    targetId,
+    targetLabel,
+    amountNgn,
+    channel: 'card' as const,
+    mode: mode as 'test' | 'live',
+    status: 'pending' as const,
+    provider: 'nomba' as const,
+    checkoutUrl: checkout.checkoutLink,
+    nombaOrderId: checkout.nombaOrderId,
+    createdAt: new Date().toISOString(),
+  };
+  db.paymentTransactions.unshift(tx);
+  saveDb();
+
+  res.status(201).json({ transaction: tx, checkoutUrl: checkout.checkoutLink, mode });
+});
+
+app.post('/api/payments/verify', requireWorkspace, async (req: AuthedRequest, res) => {
+  const { reference } = req.body ?? {};
+  if (!reference || typeof reference !== 'string') {
+    return res.status(400).json({ error: 'Payment reference is required.' });
+  }
+  const db = getDb();
+  const ws = req.tenant!.workspace;
+  const tx = db.paymentTransactions.find((t) => t.reference === reference && t.workspaceId === ws.id);
+  if (!tx) return res.status(404).json({ error: 'Payment not found.' });
+  if (!isNombaConfigured()) {
+    return res.status(503).json({ error: 'Payment verification is not available right now.' });
+  }
+  let result;
+  try {
+    result = await settleTransaction(db, tx);
+  } catch (err) {
+    console.error('[structura] Nomba verify error:', err);
+    return res.status(502).json({ error: 'Could not reach Nomba to confirm the payment. Please try again.' });
+  }
   const session = buildSessionPayload(req.tenant!.user.id, ws.id);
-  res.json({
+  res.status(result.paid ? 200 : 202).json({
+    paid: result.paid,
+    status: result.paid ? 'success' : tx.status,
+    message: result.paid
+      ? 'Payment confirmed.'
+      : tx.status === 'failed'
+        ? 'The payment was not successful.'
+        : 'We have not received confirmation from Nomba yet. If you completed the payment, check again in a moment.',
     transaction: tx,
-    subscription: updatedSubscription,
-    invoice: updatedInvoice,
+    subscription: result.subscription,
+    invoice: result.invoice,
     session,
   });
+});
+
+// Nomba webhook: Dashboard → Developer → Webhook URL = https://<your-domain>/api/payments/webhook
+app.post('/api/payments/webhook', async (req, res) => {
+  const payload = (req.body ?? {}) as Record<string, any>;
+  if (!verifyWebhookSignature(payload, req.headers as Record<string, string>)) {
+    return res.status(401).json({ error: 'Invalid signature' });
+  }
+  if (payload.event_type !== 'payment_success') return res.json({ ok: true, ignored: true });
+  const reference = String(payload?.data?.order?.orderReference || '');
+  if (!reference) return res.json({ ok: true, ignored: true });
+  const db = getDb();
+  const tx = db.paymentTransactions.find((t) => t.reference === reference);
+  if (!tx) return res.json({ ok: true, ignored: true });
+  try {
+    // Never trust the webhook body alone: confirm with Nomba's API.
+    await settleTransaction(db, tx);
+  } catch (err) {
+    console.error('[structura] Nomba webhook verify error:', err);
+    return res.status(502).json({ error: 'Verification failed; please retry.' });
+  }
+  res.json({ ok: true });
 });
 
 app.post(
@@ -2305,7 +2679,7 @@ app.post(
   '/api/admin/members',
   requireWorkspace,
   requirePermission('users.manage'),
-  (req: AuthedRequest, res) => {
+  async (req: AuthedRequest, res) => {
     const { fullName, email, roleKey, jobTitle } = req.body ?? {};
     if (!fullName || !email) {
       return res.status(400).json({ error: 'Name and email required' });
@@ -2329,7 +2703,7 @@ app.post(
       db.profiles.push(profile);
       db.credentials.push({
         userId: profile.id,
-        passwordHash: hashPassword('Structura2026!'),
+        passwordHash: hashPassword(randomPassword()),
       });
     }
     const exists = db.workspaceMembers.find(
@@ -2352,6 +2726,19 @@ app.post(
       email: normalizedEmail,
       roleKey: member.roleKey,
     });
+    const setupCode = await ensureAuthAccountWithSetupCode(normalizedEmail, profile.fullName);
+    mail(
+      normalizedEmail,
+      emails.accountInvite({
+        name: profile.fullName,
+        inviterName: req.tenant!.user.fullName,
+        workspaceName: req.tenant!.workspace.name,
+        roleLabel:
+          member.roleKey === 'admin' ? 'Workspace Admin' : member.roleKey === 'client' ? 'Client' : 'Team Member',
+        email: normalizedEmail,
+        code: setupCode,
+      })
+    );
     res.status(201).json({ member: { ...member, profile } });
   }
 );
@@ -2583,7 +2970,7 @@ app.get('/api/superadmin/overview', requireSuperAdmin, (_req: AuthedRequest, res
   });
 });
 
-app.post('/api/superadmin/workspaces', requireSuperAdmin, (req: AuthedRequest, res) => {
+app.post('/api/superadmin/workspaces', requireSuperAdmin, async (req: AuthedRequest, res) => {
   const { companyName, industry, address, ownerName, ownerEmail, planId, billingCycle } =
     req.body ?? {};
   if (!companyName || !ownerName || !ownerEmail) {
@@ -2608,7 +2995,7 @@ app.post('/api/superadmin/workspaces', requireSuperAdmin, (req: AuthedRequest, r
     db.profiles.push(owner);
     db.credentials.push({
       userId: owner.id,
-      passwordHash: hashPassword('Structura2026!'),
+      passwordHash: hashPassword(randomPassword()),
     });
   }
 
@@ -2688,6 +3075,18 @@ app.post('/api/superadmin/workspaces', requireSuperAdmin, (req: AuthedRequest, r
     companyName: wsName,
     ownerEmail: normalizedEmail,
   });
+  const ownerCode = await ensureAuthAccountWithSetupCode(normalizedEmail, owner.fullName);
+  mail(
+    normalizedEmail,
+    emails.accountInvite({
+      name: owner.fullName,
+      inviterName: 'The Structura team',
+      workspaceName: wsName,
+      roleLabel: 'Workspace Owner',
+      email: normalizedEmail,
+      code: ownerCode,
+    })
+  );
   res.status(201).json({ workspace, owner });
 });
 
@@ -2855,6 +3254,177 @@ app.delete('/api/superadmin/inquiries/:id', requireSuperAdmin, (req: AuthedReque
   db.contactInquiries.splice(idx, 1);
   saveDb();
   res.json({ ok: true });
+});
+
+// ---------------------------------------------------------------------------
+// Super Admin: email broadcasts (one user, selected users, owners, or everyone)
+// ---------------------------------------------------------------------------
+function isSafeHttpsUrl(value: unknown): value is string {
+  if (typeof value !== 'string' || !value.trim()) return false;
+  try {
+    const u = new URL(value.trim());
+    return u.protocol === 'https:' || (u.protocol === 'http:' && u.hostname === 'localhost');
+  } catch {
+    return false;
+  }
+}
+
+function broadcastRecipients(
+  db: DatabaseState,
+  audience: string,
+  recipientIds: unknown
+): Array<{ email: string; fullName: string }> {
+  const active = db.profiles.filter((p) => p.isActive && p.email.includes('@'));
+  let list = active;
+  if (audience === 'workspace_owners') {
+    const ownerIds = new Set(db.workspaces.map((w) => w.ownerId));
+    list = active.filter((p) => ownerIds.has(p.id));
+  } else if (audience === 'selected') {
+    const ids = new Set(Array.isArray(recipientIds) ? recipientIds.map(String) : []);
+    list = active.filter((p) => ids.has(p.id));
+  }
+  const seen = new Set<string>();
+  return list.filter((p) => {
+    const key = p.email.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function readBroadcastBody(body: Record<string, unknown>) {
+  const subject = String(body.subject || '').trim();
+  const headline = String(body.headline || '').trim();
+  const text = String(body.body || '').trim();
+  const preheader = String(body.preheader || '').trim();
+  const heroImageUrl = isSafeHttpsUrl(body.heroImageUrl) ? String(body.heroImageUrl).trim() : '';
+  const ctaLabel = String(body.ctaLabel || '').trim();
+  const ctaUrl = isSafeHttpsUrl(body.ctaUrl) ? String(body.ctaUrl).trim() : '';
+  return { subject, headline, body: text, preheader, heroImageUrl, ctaLabel, ctaUrl };
+}
+
+app.get('/api/superadmin/email/status', requireSuperAdmin, (_req, res) => {
+  res.json({
+    configured: isEmailConfigured(),
+    from: (process.env.EMAIL_FROM || 'info@structurahq.com').trim(),
+    logoUrl: logoUrl(),
+    appUrl: appUrl(),
+  });
+});
+
+app.get('/api/superadmin/email/recipients', requireSuperAdmin, (_req, res) => {
+  const db = getDb();
+  const ownerIds = new Set(db.workspaces.map((w) => w.ownerId));
+  const recipients = db.profiles
+    .filter((p) => p.isActive)
+    .map((p) => {
+      const wsIds = db.workspaceMembers.filter((m) => m.userId === p.id).map((m) => m.workspaceId);
+      return {
+        id: p.id,
+        fullName: p.fullName,
+        email: p.email,
+        isOwner: ownerIds.has(p.id),
+        workspaces: db.workspaces.filter((w) => wsIds.includes(w.id)).map((w) => w.name),
+      };
+    });
+  res.json({ recipients, broadcasts: (db.emailBroadcasts || []).slice(0, 25) });
+});
+
+app.post('/api/superadmin/email/upload-image', requireSuperAdmin, async (req: AuthedRequest, res) => {
+  const { dataUrl, fileName } = req.body ?? {};
+  const match = typeof dataUrl === 'string' ? dataUrl.match(/^data:(image\/(png|jpeg|webp|gif));base64,(.+)$/) : null;
+  if (!match) return res.status(400).json({ error: 'Upload a PNG, JPG, WebP or GIF image.' });
+  const bytes = Buffer.from(match[3], 'base64');
+  if (bytes.length > 3 * 1024 * 1024) {
+    return res.status(413).json({ error: 'Image is too large. Keep it under 3 MB.' });
+  }
+  const admin = isServerSupabaseAdminConfigured() ? getSupabaseAdminClient() : null;
+  if (!admin) return res.status(503).json({ error: 'Image storage is not configured.' });
+  const ext = match[2] === 'jpeg' ? 'jpg' : match[2];
+  const safeName = String(fileName || 'hero')
+    .toLowerCase()
+    .replace(/\.[a-z0-9]+$/, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, 40) || 'hero';
+  const objectPath = `broadcasts/${Date.now()}-${safeName}.${ext}`;
+  const { error } = await admin.storage
+    .from('email-assets')
+    .upload(objectPath, bytes, { contentType: match[1], upsert: false, cacheControl: '31536000' });
+  if (error) return res.status(500).json({ error: `Upload failed: ${error.message}` });
+  const { data } = admin.storage.from('email-assets').getPublicUrl(objectPath);
+  res.status(201).json({ url: data.publicUrl });
+});
+
+app.post('/api/superadmin/email/preview', requireSuperAdmin, (req: AuthedRequest, res) => {
+  const b = readBroadcastBody(req.body ?? {});
+  const message = emails.broadcast({
+    ...b,
+    subject: b.subject || 'Preview',
+    headline: b.headline || 'Your headline goes here',
+    body: b.body || 'Your message goes here.',
+    recipientName: req.auth!.user.fullName,
+  });
+  res.json({ html: message.html, subject: message.subject });
+});
+
+app.post('/api/superadmin/email/send', requireSuperAdmin, async (req: AuthedRequest, res) => {
+  const { audience, recipientIds, testOnly } = req.body ?? {};
+  const b = readBroadcastBody(req.body ?? {});
+  if (!b.subject || !b.headline || !b.body) {
+    return res.status(400).json({ error: 'Subject, headline and message are required.' });
+  }
+  if ((b.ctaLabel && !b.ctaUrl) || (!b.ctaLabel && req.body?.ctaUrl)) {
+    return res.status(400).json({ error: 'A button needs both a label and a valid https:// link.' });
+  }
+  if (!isEmailConfigured()) {
+    return res.status(503).json({ error: 'Email sending is not configured (RESEND_API_KEY missing).' });
+  }
+  const db = getDb();
+  const me = req.auth!.user;
+  const recipients = testOnly
+    ? [{ email: me.email, fullName: me.fullName }]
+    : broadcastRecipients(db, String(audience || ''), recipientIds);
+  if (!['all', 'workspace_owners', 'selected'].includes(String(audience)) && !testOnly) {
+    return res.status(400).json({ error: 'Choose who should receive this email.' });
+  }
+  if (!recipients.length) return res.status(400).json({ error: 'No recipients match that selection.' });
+
+  const messages = recipients.map((r) => ({
+    to: r.email,
+    ...emails.broadcast({ ...b, subject: testOnly ? `[Test] ${b.subject}` : b.subject, recipientName: r.fullName }),
+  }));
+  const result = await sendBatch(messages);
+
+  if (!testOnly) {
+    db.emailBroadcasts = db.emailBroadcasts || [];
+    db.emailBroadcasts.unshift({
+      id: newId('eml'),
+      subject: b.subject,
+      headline: b.headline,
+      audience: audience as 'all' | 'workspace_owners' | 'selected',
+      recipientCount: recipients.length,
+      sentCount: result.sent,
+      failedCount: result.failed,
+      heroImageUrl: b.heroImageUrl || undefined,
+      sentByEmail: me.email,
+      createdAt: new Date().toISOString(),
+    });
+    db.emailBroadcasts = db.emailBroadcasts.slice(0, 200);
+    saveDb();
+  }
+  if (result.sent === 0) {
+    return res.status(502).json({ error: result.errors[0] || 'Email could not be sent.', ...result });
+  }
+  res.json({
+    ok: true,
+    sent: result.sent,
+    failed: result.failed,
+    errors: result.errors,
+    message: testOnly
+      ? `Test email sent to ${me.email}.`
+      : `Sent to ${result.sent} of ${recipients.length} recipient${recipients.length === 1 ? '' : 's'}.`,
+    broadcasts: (db.emailBroadcasts || []).slice(0, 25),
+  });
 });
 
 // ---------------------------------------------------------------------------

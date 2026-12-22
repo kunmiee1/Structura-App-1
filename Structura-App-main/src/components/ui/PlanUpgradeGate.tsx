@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { apiRequest } from '../../lib/api';
 import { formatNaira } from '../../lib/format';
 import type { PricingPlan } from '../../types/database';
-import { PaystackCheckoutModal, type PaystackCheckoutTarget } from '../app/PaystackCheckoutModal';
+import { NombaCheckoutModal, type NombaCheckoutTarget } from '../app/NombaCheckoutModal';
 
 export function PlanUpgradeGate({
   featureTitle,
@@ -24,7 +24,7 @@ export function PlanUpgradeGate({
 
   const [plans, setPlans] = useState<PricingPlan[]>([]);
   const [cycle, setCycle] = useState<'monthly' | 'annual'>('monthly');
-  const [checkoutTarget, setCheckoutTarget] = useState<PaystackCheckoutTarget | null>(null);
+  const [checkoutTarget, setCheckoutTarget] = useState<NombaCheckoutTarget | null>(null);
 
   useEffect(() => {
     if (!wsId) return;
@@ -125,13 +125,13 @@ export function PlanUpgradeGate({
             className="px-6 py-3 text-sm font-semibold btn-burgundy rounded-full inline-flex items-center gap-2 disabled:opacity-60"
           >
             <Sparkles className="w-4 h-4" />
-            <span>Upgrade to {targetPlan?.name || requiredPlanName} with Paystack</span>
+            <span>Upgrade to {targetPlan?.name || requiredPlanName} </span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      <PaystackCheckoutModal
+      <NombaCheckoutModal
         open={Boolean(checkoutTarget)}
         target={checkoutTarget}
         onClose={() => setCheckoutTarget(null)}

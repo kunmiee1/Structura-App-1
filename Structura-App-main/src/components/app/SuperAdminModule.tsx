@@ -558,15 +558,15 @@ export function SuperAdminModule({
         </div>
       )}
 
-      {/* Paystack Test Payments Ledger + Inquiries & Audit */}
+      {/* Payments Ledger + Inquiries & Audit */}
       {(activeSection === 'sa_overview' || activeSection === 'sa_inquiries') && (
         <div className="space-y-5">
-          {/* Paystack Test Transactions Ledger */}
+          {/* Payment Transactions Ledger */}
           <div className="bento-card p-6 space-y-4">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-base sm:text-lg font-semibold text-[#2E0B18] dark:text-[#F8EFF2]">
-                  Paystack Test Transactions ({transactions.length})
+                  Nomba Payments ({transactions.length})
                 </h2>
                 <p className="text-xs text-[#70555E] dark:text-[#C2A4AE]">
                   Subscription upgrades and invoice settlements verified in Test Mode
@@ -577,7 +577,7 @@ export function SuperAdminModule({
 
             {transactions.length === 0 ? (
               <p className="text-sm text-[#70555E] dark:text-[#C2A4AE] py-4">
-                No Paystack transactions recorded yet. Test upgrades or invoice payments will appear here.
+                No payments recorded yet. Plan upgrades and invoice payments will appear here.
               </p>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

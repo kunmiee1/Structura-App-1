@@ -43,6 +43,7 @@ const superadminSlugs: Record<string, string> = {
   sa_companies: 'companies',
   sa_plans: 'plans',
   sa_inquiries: 'inquiries',
+  sa_emails: 'emails',
 };
 
 export function publicPathForRoute(route: PublicRoute): string {

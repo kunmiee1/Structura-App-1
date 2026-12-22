@@ -36,7 +36,7 @@ import teamCollabImg from '../../assets/images/team_collaboration_studio_1795390
 import authBackdropImg from '../../assets/images/auth_workspace_backdrop_1795390971417.jpg';
 import studioWorkspaceImg from '../../assets/images/hero_structura_studio_1795368212230.jpg';
 import { useAuth } from '../../context/AuthContext';
-import { apiRequest } from '../../lib/api';
+import { ApiError, apiRequest } from '../../lib/api';
 import { formatNaira, formatNairaCompact } from '../../lib/format';
 import type { PublicRoute } from '../../lib/routes';
 import type { PricingPlan } from '../../types/database';
@@ -252,7 +252,7 @@ const AUDIENCE_SEGMENTS = [
 const INTEGRATIONS_ROW_1 = [
   'Google Workspace',
   'Google Calendar',
-  'Paystack Billing',
+  'Nomba Payments',
   'Slack Channels',
   'WhatsApp Business',
   'Google Drive',
@@ -373,7 +373,8 @@ export function PublicSite({
   onNavigate: (r: PublicRoute) => void;
   onEnterApp: () => void;
 }) {
-  const { session, login, demoLogin, signup, signInWithGoogle } = useAuth();
+  const { session, login, demoLogin, signup, signInWithGoogle, verifyEmail, resendCode, resetPassword } =
+    useAuth();
   const [plans, setPlans] = useState<PricingPlan[]>([]);
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
   const [showcaseMode, setShowcaseMode] = useState<'overview' | 'tasks' | 'billing'>('overview');
@@ -406,6 +407,32 @@ export function PublicSite({
   const [authInfo, setAuthInfo] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
+  // Email-code steps
+  const [signupStep, setSignupStep] = useState<'form' | 'code'>('form');
+  const [verifyEmailAddress, setVerifyEmailAddress] = useState('');
+  const [verifyCode, setVerifyCode] = useState('');
+  const [forgotStep, setForgotStep] = useState<'email' | 'code'>('email');
+  const [resetCode, setResetCode] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = window.setTimeout(() => setResendCooldown((c) => c - 1), 1000);
+    return () => window.clearTimeout(t);
+  }, [resendCooldown]);
+
+  // Invite / reset links: /forgot-password?email=...&step=code
+  useEffect(() => {
+    if (route !== 'forgot') return;
+    const params = new URLSearchParams(window.location.search);
+    const email = params.get('email');
+    if (email) setForgotEmail(email);
+    if (email && params.get('step') === 'code') {
+      setForgotStep('code');
+      setAuthInfo(`Enter the code we emailed to ${email} and choose a password.`);
+    }
+  }, [route]);
 
   useEffect(() => {
     if (route !== 'login' && route !== 'portalLogin' && route !== 'superadminLogin') return;
@@ -504,6 +531,21 @@ export function PublicSite({
       await login(loginEmail, loginPassword);
       onEnterApp();
     } catch (err) {
+      if (err instanceof ApiError && err.code === 'EMAIL_NOT_CONFIRMED') {
+        const email = loginEmail.trim().toLowerCase();
+        setVerifyEmailAddress(email);
+        setVerifyCode('');
+        setSignupStep('code');
+        navigateAndScrollTop('signup');
+        try {
+          await resendCode(email, 'signup');
+          setResendCooldown(60);
+          setAuthInfo(`Your email isn't verified yet. We sent a new code to ${email}.`);
+        } catch (resendErr) {
+          setAuthError(resendErr instanceof Error ? resendErr.message : err.message);
+        }
+        return;
+      }
       setAuthError(err instanceof Error ? err.message : 'Invalid credentials');
     } finally {
       setAuthBusy(false);
@@ -515,10 +557,70 @@ export function PublicSite({
     setAuthError(null);
     setAuthBusy(true);
     try {
-      await signup(signupForm);
+      const outcome = await signup(signupForm);
+      if (outcome === 'verify') {
+        setVerifyEmailAddress(signupForm.email.trim().toLowerCase());
+        setVerifyCode('');
+        setSignupStep('code');
+        setResendCooldown(60);
+        setAuthInfo(`We sent a 6-digit code to ${signupForm.email.trim()}. It may take a minute to arrive.`);
+        return;
+      }
       onEnterApp();
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Signup failed');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleVerifySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthBusy(true);
+    try {
+      await verifyEmail(verifyEmailAddress, verifyCode);
+      setSignupStep('form');
+      setAuthInfo(null);
+      onEnterApp();
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Verification failed');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleResend = async (purpose: 'signup' | 'recovery') => {
+    const email = purpose === 'signup' ? verifyEmailAddress : forgotEmail.trim();
+    if (!email || resendCooldown > 0) return;
+    setAuthError(null);
+    try {
+      const message = await resendCode(email, purpose);
+      setAuthInfo(message);
+      setResendCooldown(60);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Could not resend the code');
+    }
+  };
+
+  const handleResetSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthInfo(null);
+    setAuthBusy(true);
+    try {
+      const signedIn = await resetPassword(forgotEmail.trim(), resetCode, newPassword);
+      setResetCode('');
+      setNewPassword('');
+      setForgotStep('email');
+      if (signedIn) {
+        onEnterApp();
+      } else {
+        navigateAndScrollTop('login');
+        setAuthInfo('Your password has been updated. You can now sign in.');
+      }
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Could not reset your password');
     } finally {
       setAuthBusy(false);
     }
@@ -535,6 +637,8 @@ export function PublicSite({
         body: JSON.stringify({ email: forgotEmail }),
       });
       setAuthInfo(res.message);
+      setForgotStep('code');
+      setResendCooldown(60);
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Unable to process request');
     } finally {
@@ -832,6 +936,11 @@ export function PublicSite({
                       {authError}
                     </div>
                   )}
+                  {authInfo && !authError && (
+                    <div className="mb-4 p-3 rounded-xl bg-[#E9F7F0] dark:bg-[#103022] border border-[#C2E5D4] dark:border-[#216144] text-xs sm:text-sm text-[#135438] dark:text-[#BFEFD7]">
+                      {authInfo}
+                    </div>
+                  )}
 
                   <form onSubmit={handleLoginSubmit} className="space-y-4">
                     <div>
@@ -937,7 +1046,75 @@ export function PublicSite({
                 </>
               )}
 
-              {route === 'signup' && (
+              {route === 'signup' && signupStep === 'code' && (
+                <>
+                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#A5264F] dark:text-[#D6B08A]">
+                    Verify your email
+                  </p>
+                  <h1 className="mt-1.5 font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#2A0815] dark:text-[#F9EFF2]">
+                    Enter your 6-digit code
+                  </h1>
+                  <p className="mt-1.5 text-sm text-[#664954] dark:text-[#C9A9B4]">
+                    We sent it to <span className="font-semibold">{verifyEmailAddress}</span>. Check your spam
+                    folder if you don&apos;t see it.
+                  </p>
+                  {authError && (
+                    <div className="mt-5 p-3 rounded-xl bg-[#FBEAEF] dark:bg-[#421324] border border-[#F1C7D4] dark:border-[#752742] text-sm text-[#6F1634] dark:text-[#FAD6E2]">
+                      {authError}
+                    </div>
+                  )}
+                  {authInfo && !authError && (
+                    <div className="mt-5 p-3 rounded-xl bg-[#E9F7F0] dark:bg-[#103022] border border-[#C2E5D4] dark:border-[#216144] text-sm text-[#135438] dark:text-[#BFEFD7]">
+                      {authInfo}
+                    </div>
+                  )}
+                  <form onSubmit={handleVerifySubmit} className="mt-6 space-y-4">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      required
+                      autoFocus
+                      maxLength={8}
+                      value={verifyCode}
+                      onChange={(e) => setVerifyCode(e.target.value.replace(/\D/g, ''))}
+                      placeholder="••••••"
+                      aria-label="Verification code"
+                      className="w-full px-4 py-3.5 rounded-xl input-surface text-center text-2xl font-semibold tracking-[0.5em]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={authBusy || verifyCode.length < 6}
+                      className="w-full py-3 px-5 rounded-full text-sm font-semibold btn-burgundy disabled:opacity-60"
+                    >
+                      {authBusy ? 'Verifying...' : 'Verify & open workspace'}
+                    </button>
+                  </form>
+                  <div className="mt-6 flex items-center justify-between text-sm text-[#664954] dark:text-[#C9A9B4]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSignupStep('form');
+                        setAuthError(null);
+                        setAuthInfo(null);
+                      }}
+                      className="font-semibold hover:underline"
+                    >
+                      ← Change email
+                    </button>
+                    <button
+                      type="button"
+                      disabled={resendCooldown > 0}
+                      onClick={() => void handleResend('signup')}
+                      className="font-semibold text-[#A5264F] dark:text-[#D6B08A] hover:underline disabled:opacity-50 disabled:no-underline"
+                    >
+                      {resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : 'Resend code'}
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {route === 'signup' && signupStep === 'form' && (
                 <>
                   <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#A5264F] dark:text-[#D6B08A]">
                     Get Started
@@ -1060,7 +1237,7 @@ export function PublicSite({
                     Reset your password
                   </h1>
                   <p className="mt-1.5 text-sm text-[#664954] dark:text-[#C9A9B4]">
-                    Enter your workspace email and we will send recovery instructions.
+                    Enter your email and we&apos;ll send you a 6-digit code to set a new password.
                   </p>
 
                   {authError && (
@@ -1074,6 +1251,69 @@ export function PublicSite({
                     </div>
                   )}
 
+                  {forgotStep === 'code' ? (
+                    <form onSubmit={handleResetSubmit} className="mt-6 space-y-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-[#664954] dark:text-[#C9A9B4] mb-1.5">
+                          6-digit code sent to {forgotEmail}
+                        </label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          required
+                          maxLength={8}
+                          value={resetCode}
+                          onChange={(e) => setResetCode(e.target.value.replace(/\D/g, ''))}
+                          placeholder="••••••"
+                          className="w-full px-4 py-3 rounded-xl input-surface text-center text-xl font-semibold tracking-[0.5em]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-[#664954] dark:text-[#C9A9B4] mb-1.5">
+                          New password
+                        </label>
+                        <input
+                          type="password"
+                          required
+                          minLength={8}
+                          autoComplete="new-password"
+                          value={newPassword}
+                          onChange={(e) => setNewPassword(e.target.value)}
+                          placeholder="At least 8 characters"
+                          className="w-full px-4 py-2.5 rounded-xl text-sm input-surface"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={authBusy || resetCode.length < 6 || newPassword.length < 8}
+                        className="w-full py-3 px-5 rounded-full text-sm font-semibold btn-burgundy disabled:opacity-60"
+                      >
+                        {authBusy ? 'Saving...' : 'Set new password'}
+                      </button>
+                      <div className="flex items-center justify-between text-sm text-[#664954] dark:text-[#C9A9B4]">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setForgotStep('email');
+                            setAuthInfo(null);
+                            setAuthError(null);
+                          }}
+                          className="font-semibold hover:underline"
+                        >
+                          ← Use another email
+                        </button>
+                        <button
+                          type="button"
+                          disabled={resendCooldown > 0}
+                          onClick={() => void handleResend('recovery')}
+                          className="font-semibold text-[#A5264F] dark:text-[#D6B08A] hover:underline disabled:opacity-50 disabled:no-underline"
+                        >
+                          {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend code'}
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
                   <form onSubmit={handleForgotSubmit} className="mt-6 space-y-4">
                     <div>
                       <label className="block text-xs font-semibold text-[#664954] dark:text-[#C9A9B4] mb-1.5">
@@ -1093,9 +1333,10 @@ export function PublicSite({
                       disabled={authBusy}
                       className="w-full py-3 px-5 rounded-full text-sm font-semibold btn-burgundy disabled:opacity-60"
                     >
-                      {authBusy ? 'Sending link...' : 'Send Recovery Link'}
+                      {authBusy ? 'Sending code...' : 'Email me a reset code'}
                     </button>
                   </form>
+                  )}
 
                   <p className="mt-6 text-center text-sm text-[#664954] dark:text-[#C9A9B4]">
                     Remembered your password?{' '}

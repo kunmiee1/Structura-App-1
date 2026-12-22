@@ -29,7 +29,7 @@ import {
   SlideOverDrawer,
   type BentoKpiItem,
 } from '../ui/StructuraMark';
-import { PaystackCheckoutModal, type PaystackCheckoutTarget } from './PaystackCheckoutModal';
+import { NombaCheckoutModal, type NombaCheckoutTarget } from './NombaCheckoutModal';
 
 const BRAND_SWATCHES = [
   { name: 'Burgundy', hex: '#6F1634' },
@@ -78,7 +78,7 @@ export function AdminSettingsModule() {
   const [tab, setTab] = useState<'brand' | 'team' | 'audit' | 'profile'>('brand');
   const [adminData, setAdminData] = useState<AdminOverviewResponse | null>(null);
   const [plans, setPlans] = useState<PricingPlan[]>([]);
-  const [checkoutTarget, setCheckoutTarget] = useState<PaystackCheckoutTarget | null>(null);
+  const [checkoutTarget, setCheckoutTarget] = useState<NombaCheckoutTarget | null>(null);
 
   const [wsForm, setWsForm] = useState({
     name: session?.activeWorkspace.name || '',
@@ -243,7 +243,7 @@ export function AdminSettingsModule() {
     setCheckoutTarget({
       purpose: 'subscription_upgrade',
       title: `Upgrade to ${target.name}`,
-      subtitle: 'Unlock immediately via Paystack',
+      subtitle: 'Unlock immediately with Nomba checkout',
       amount: target.monthlyPrice,
       planId: target.id,
       billingCycle: 'monthly',
@@ -478,7 +478,7 @@ export function AdminSettingsModule() {
                   className="w-full py-2.5 text-xs font-semibold btn-burgundy rounded-full inline-flex items-center justify-center gap-1.5"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>Upgrade to Growth via Paystack</span>
+                  <span>Upgrade to Growth</span>
                 </button>
               </div>
             )}
@@ -864,7 +864,7 @@ export function AdminSettingsModule() {
         </form>
       </SlideOverDrawer>
 
-      <PaystackCheckoutModal
+      <NombaCheckoutModal
         open={Boolean(checkoutTarget)}
         target={checkoutTarget}
         onClose={() => setCheckoutTarget(null)}

@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { getSupabaseAdminClient } from './supabase.ts';
 import type {
   AuditLog,
   CalendarEvent,
@@ -60,6 +63,20 @@ export interface DatabaseState {
   notifications: NotificationItem[];
   auditLogs: AuditLog[];
   contactInquiries: ContactInquiry[];
+  emailBroadcasts?: EmailBroadcast[];
+}
+
+export interface EmailBroadcast {
+  id: string;
+  subject: string;
+  headline: string;
+  audience: 'all' | 'workspace_owners' | 'selected';
+  recipientCount: number;
+  sentCount: number;
+  failedCount: number;
+  heroImageUrl?: string;
+  sentByEmail: string;
+  createdAt: string;
 }
 
 export const DEFAULT_PLAN_FEATURE_FLAGS: Record<string, PlanFeatureFlags> = {
@@ -1251,10 +1268,216 @@ function createSeedState(): DatabaseState {
 
 let cachedDb: DatabaseState | null = null;
 
+// ---------------------------------------------------------------------------
+// State backends
+//  - "file": JSON file on disk (local development).
+//  - "supabase": one JSON document in public.app_state, loaded fresh for every
+//    API request and written back before the response is sent. Used in
+//    production so data survives serverless restarts.
+// ---------------------------------------------------------------------------
+type RequestState = {
+  db: DatabaseState | null;
+  version: number;
+  dirty: boolean;
+  tasks: Promise<unknown>[];
+};
+const requestStore = new AsyncLocalStorage<RequestState>();
+const STATE_ROW_ID = (process.env.STRUCTURA_STATE_ROW_ID || 'main').trim();
+
+export function isRemoteStateEnabled(): boolean {
+  const backend = (process.env.STRUCTURA_STATE_BACKEND || '').trim().toLowerCase();
+  if (backend === 'file') return false;
+  const configured = Boolean(
+    (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL) &&
+      (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY)
+  );
+  if (backend === 'supabase') return configured;
+  return configured && process.env.NODE_ENV === 'production';
+}
+
+/** Backfill fields added after a state document was first written. */
+function normalizeState(parsed: DatabaseState): { state: DatabaseState; dirty: boolean } | null {
+  if (!parsed || parsed.schemaVersion !== CURRENT_SCHEMA_VERSION) return null;
+  let dirty = false;
+  if (!Array.isArray(parsed.paymentTransactions)) {
+    parsed.paymentTransactions = [];
+    dirty = true;
+  }
+  if (!Array.isArray(parsed.emailBroadcasts)) {
+    parsed.emailBroadcasts = [];
+    dirty = true;
+  }
+  for (const plan of parsed.pricingPlans) {
+    if (!plan.featureFlags) {
+      plan.featureFlags = {
+        ...(DEFAULT_PLAN_FEATURE_FLAGS[plan.id] || DEFAULT_PLAN_FEATURE_FLAGS.plan_foundation),
+      };
+      dirty = true;
+    }
+  }
+  for (const ws of parsed.workspaces) {
+    if (!ws.invoiceProfile) {
+      ws.invoiceProfile = {
+        bankName: ws.id === 'ws_zuri' ? 'GTBank Plc' : 'Zenith Bank Plc',
+        accountName: ws.name,
+        accountNumber: ws.id === 'ws_zuri' ? '0124892041' : '1029485712',
+        taxId: 'TIN-20491822-0001',
+        phone: '+234 809 555 0142',
+        invoicePrefix: ws.name.slice(0, 3).toUpperCase(),
+        defaultNotes: 'Please quote invoice number as payment reference. Net 14 days.',
+        signatureName: 'Authorized Signatory',
+      };
+      dirty = true;
+    }
+  }
+  return { state: parsed, dirty };
+}
+
+function readBundledState(): DatabaseState {
+  try {
+    if (fs.existsSync(BUNDLED_DB_FILE)) {
+      const normalized = normalizeState(
+        JSON.parse(fs.readFileSync(BUNDLED_DB_FILE, 'utf-8')) as DatabaseState
+      );
+      if (normalized) return normalized.state;
+    }
+  } catch {
+    // Fall back to seed
+  }
+  const seed = createSeedState();
+  seed.emailBroadcasts = [];
+  return seed;
+}
+
+/** Production starting point: real pricing plans, no demo companies or users. */
+function createCleanState(): DatabaseState {
+  const seed = readBundledState();
+  return {
+    schemaVersion: seed.schemaVersion,
+    profiles: [],
+    credentials: [],
+    workspaces: [],
+    roles: [],
+    workspaceMembers: [],
+    clients: [],
+    onboardingSubmissions: [],
+    projects: [],
+    tasks: [],
+    recurringTasks: [],
+    sops: [],
+    files: [],
+    conversations: [],
+    messages: [],
+    calendarEvents: [],
+    leads: [],
+    pricingPlans: seed.pricingPlans,
+    subscriptions: [],
+    invoices: [],
+    paymentTransactions: [],
+    notifications: [],
+    auditLogs: [],
+    contactInquiries: [],
+    emailBroadcasts: [],
+  };
+}
+
+function stateAdminClient(): SupabaseClient {
+  const client = getSupabaseAdminClient();
+  if (!client) {
+    throw new Error('Supabase state backend requires SUPABASE_URL and SUPABASE_SECRET_KEY.');
+  }
+  return client;
+}
+
+async function loadRemoteState(): Promise<{ db: DatabaseState; version: number }> {
+  const sb = stateAdminClient();
+  const { data, error } = await sb
+    .from('app_state')
+    .select('data, version')
+    .eq('id', STATE_ROW_ID)
+    .maybeSingle();
+  if (error) throw new Error(`Failed to load app state: ${error.message}`);
+  if (data) {
+    const normalized = normalizeState(data.data as DatabaseState);
+    if (normalized) return { db: normalized.state, version: Number(data.version) };
+  }
+  // First run: start clean (pricing plans only). Set STRUCTURA_SEED_DEMO=true to load demo data.
+  const initial =
+    process.env.STRUCTURA_SEED_DEMO === 'true' ? readBundledState() : createCleanState();
+  const { error: insertError } = await sb
+    .from('app_state')
+    .insert({ id: STATE_ROW_ID, data: initial, version: 1 });
+  if (insertError && !/duplicate key/i.test(insertError.message)) {
+    throw new Error(`Failed to seed app state: ${insertError.message}`);
+  }
+  if (insertError) return loadRemoteState();
+  return { db: initial, version: 1 };
+}
+
+export class StateConflictError extends Error {
+  constructor() {
+    super('Someone else updated this workspace at the same moment. Please try again.');
+  }
+}
+
+/** Express-style middleware: loads state for this request (Supabase backend only). */
+export async function withRequestState<T>(fn: () => Promise<T> | T): Promise<T> {
+  const ctx: RequestState = { db: null, version: 0, dirty: false, tasks: [] };
+  return requestStore.run(ctx, async () => {
+    if (isRemoteStateEnabled()) {
+      const loaded = await loadRemoteState();
+      ctx.db = loaded.db;
+      ctx.version = loaded.version;
+    }
+    return fn();
+  });
+}
+
+/** Persist this request's changes (if any) and wait for queued side effects such as emails. */
+export async function finalizeRequestState(): Promise<void> {
+  const ctx = requestStore.getStore();
+  if (!ctx) return;
+  const pending = ctx.tasks.splice(0);
+  if (ctx.dirty && ctx.db && isRemoteStateEnabled()) {
+    ctx.dirty = false;
+    const sb = stateAdminClient();
+    const { data, error } = await sb
+      .from('app_state')
+      .update({ data: ctx.db, version: ctx.version + 1, updated_at: new Date().toISOString() })
+      .eq('id', STATE_ROW_ID)
+      .eq('version', ctx.version)
+      .select('version');
+    if (error) throw new Error(`Failed to save app state: ${error.message}`);
+    if (!data || data.length === 0) throw new StateConflictError();
+    ctx.version += 1;
+  }
+  if (pending.length) {
+    // Side effects (emails) never fail the request; cap the wait.
+    await Promise.race([
+      Promise.allSettled(pending),
+      new Promise((resolve) => setTimeout(resolve, 8000)),
+    ]);
+  }
+}
+
+/** Queue a side effect (e.g. an email) to finish before the response is sent. */
+export function queueBackgroundTask(task: Promise<unknown>): void {
+  const ctx = requestStore.getStore();
+  task.catch((err) => console.error('[structura] background task failed:', err));
+  if (ctx) ctx.tasks.push(task);
+}
+
 export function getDb(): DatabaseState {
+  const ctx = requestStore.getStore();
+  if (isRemoteStateEnabled()) {
+    if (!ctx?.db) {
+      throw new Error('App state is not loaded for this request.');
+    }
+    return ctx.db;
+  }
   if (process.env.NODE_ENV === 'production' && !ALLOW_JSON_STORE_IN_PROD) {
     throw new Error(
-      'Production database is not configured. The local JSON store is development-only; configure Supabase persistence before launch.'
+      'Production database is not configured. Set SUPABASE_URL and SUPABASE_SECRET_KEY to use Supabase persistence.'
     );
   }
   if (cachedDb) return cachedDb;
@@ -1270,40 +1493,12 @@ export function getDb(): DatabaseState {
   }
   if (fs.existsSync(DB_FILE)) {
     try {
-      const raw = fs.readFileSync(DB_FILE, 'utf-8');
-      const parsed = JSON.parse(raw) as DatabaseState;
-      if (parsed.schemaVersion === CURRENT_SCHEMA_VERSION) {
-        // Gracefully backfill newly introduced fields without wiping user data
-        let dirty = false;
-        if (!Array.isArray(parsed.paymentTransactions)) {
-          parsed.paymentTransactions = [];
-          dirty = true;
-        }
-        for (const plan of parsed.pricingPlans) {
-          if (!plan.featureFlags) {
-            plan.featureFlags = {
-              ...(DEFAULT_PLAN_FEATURE_FLAGS[plan.id] || DEFAULT_PLAN_FEATURE_FLAGS.plan_foundation),
-            };
-            dirty = true;
-          }
-        }
-        for (const ws of parsed.workspaces) {
-          if (!ws.invoiceProfile) {
-            ws.invoiceProfile = {
-              bankName: ws.id === 'ws_zuri' ? 'GTBank Plc' : 'Zenith Bank Plc',
-              accountName: ws.name,
-              accountNumber: ws.id === 'ws_zuri' ? '0124892041' : '1029485712',
-              taxId: 'TIN-20491822-0001',
-              phone: '+234 809 555 0142',
-              invoicePrefix: ws.name.slice(0, 3).toUpperCase(),
-              defaultNotes: 'Please quote invoice number as payment reference. Net 14 days.',
-              signatureName: 'Authorized Signatory',
-            };
-            dirty = true;
-          }
-        }
-        cachedDb = parsed;
-        if (dirty) saveDb();
+      const normalized = normalizeState(
+        JSON.parse(fs.readFileSync(DB_FILE, 'utf-8')) as DatabaseState
+      );
+      if (normalized) {
+        cachedDb = normalized.state;
+        if (normalized.dirty) saveDb();
         return cachedDb;
       }
     } catch {
@@ -1311,11 +1506,17 @@ export function getDb(): DatabaseState {
     }
   }
   cachedDb = createSeedState();
+  cachedDb.emailBroadcasts = [];
   saveDb();
   return cachedDb;
 }
 
 export function saveDb(): void {
+  if (isRemoteStateEnabled()) {
+    const ctx = requestStore.getStore();
+    if (ctx) ctx.dirty = true;
+    return;
+  }
   if (!cachedDb) return;
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
