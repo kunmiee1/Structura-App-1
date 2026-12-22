@@ -185,7 +185,7 @@ export function SuperAdminEmailCenter() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#2E0B18] dark:text-[#F8EFF2]">
+        <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#1F0A12] dark:text-[#F8EFF2]">
           Email Center
         </h1>
         <p className="text-sm text-[#70555E] dark:text-[#C2A4AE] mt-0.5">
@@ -230,7 +230,7 @@ export function SuperAdminEmailCenter() {
                   className={`text-left px-3.5 py-2.5 rounded-xl border transition-colors ${
                     audience === a.id
                       ? 'border-[#A5264F] bg-[#FBEAEF] dark:bg-[#421324]'
-                      : 'border-[#E3D6C9] dark:border-[#441C2D] hover:border-[#A5264F]'
+                      : 'border-[#E8E8EE] dark:border-[#441C2D] hover:border-[#A5264F]'
                   }`}
                 >
                   <span className="block text-sm font-semibold">{a.label}</span>
@@ -244,8 +244,8 @@ export function SuperAdminEmailCenter() {
             </p>
 
             {audience === 'selected' && (
-              <div className="mt-3 rounded-xl border border-[#E3D6C9] dark:border-[#441C2D] overflow-hidden">
-                <div className="flex items-center gap-2 px-3 py-2 border-b border-[#E3D6C9] dark:border-[#441C2D]">
+              <div className="mt-3 rounded-xl border border-[#E8E8EE] dark:border-[#441C2D] overflow-hidden">
+                <div className="flex items-center gap-2 px-3 py-2 border-b border-[#E8E8EE] dark:border-[#441C2D]">
                   <Search className="w-4 h-4 text-[#70555E]" />
                   <input
                     value={search}
@@ -292,7 +292,7 @@ export function SuperAdminEmailCenter() {
           <div>
             <span className={labelCls}>Hero image (optional, 1200×600 works best)</span>
             {form.heroImageUrl ? (
-              <div className="relative rounded-xl overflow-hidden border border-[#E3D6C9] dark:border-[#441C2D]">
+              <div className="relative rounded-xl overflow-hidden border border-[#E8E8EE] dark:border-[#441C2D]">
                 <img src={form.heroImageUrl} alt="Hero" className="w-full max-h-48 object-cover" />
                 <button
                   type="button"
@@ -366,7 +366,7 @@ export function SuperAdminEmailCenter() {
               type="button"
               onClick={() => void handleSend(true)}
               disabled={sending !== null}
-              className="px-4 py-2.5 rounded-full border border-[#E3D6C9] dark:border-[#441C2D] text-sm font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-60"
+              className="px-4 py-2.5 rounded-full border border-[#E8E8EE] dark:border-[#441C2D] text-sm font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-60"
             >
               {sending === 'test' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mail className="w-4 h-4" />}
               Send test to me
@@ -395,7 +395,7 @@ export function SuperAdminEmailCenter() {
             title="Email preview"
             srcDoc={previewHtml}
             sandbox=""
-            className="w-full h-[720px] rounded-xl border border-[#E3D6C9] dark:border-[#441C2D] bg-white"
+            className="w-full h-[720px] rounded-xl border border-[#E8E8EE] dark:border-[#441C2D] bg-white"
           />
         </div>
       </div>

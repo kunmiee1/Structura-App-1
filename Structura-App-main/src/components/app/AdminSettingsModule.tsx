@@ -426,7 +426,7 @@ export function AdminSettingsModule() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <h1 className="text-2xl sm:text-3xl font-semibold text-[#2E0B18] dark:text-[#F8EFF2]">
+        <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#1F0A12] dark:text-[#F8EFF2]">
           Settings
         </h1>
         <SegmentedTabs
@@ -493,7 +493,7 @@ export function AdminSettingsModule() {
                           key={sw.hex}
                           type="button"
                           onClick={() => setWsForm({ ...wsForm, brandColor: sw.hex })}
-                          className={`px-3 py-2 rounded-xl border bg-[#FFFDFB] dark:bg-[#231438] flex items-center gap-2 text-xs font-medium transition-all ${
+                          className={`px-3 py-2 rounded-xl border bg-[#FFFFFF] dark:bg-[#231438] flex items-center gap-2 text-xs font-medium transition-all ${
                             active
                               ? 'border-[#2E0B18] dark:border-white ring-2 ring-black/10'
                               : 'border-[#DFD5F6] dark:border-[#3D2A63]'
@@ -535,13 +535,13 @@ export function AdminSettingsModule() {
                 {/* Custom Logo Upload */}
                 <div className="space-y-2.5">
                   <label className="block text-xs font-semibold">Company Logo</label>
-                  <div className="p-4 rounded-2xl bg-[#FFFDFB] dark:bg-[#231438] border border-dashed border-[#CDBDF2] dark:border-[#49327A] flex items-center justify-between gap-3">
+                  <div className="p-4 rounded-2xl bg-[#FFFFFF] dark:bg-[#231438] border border-dashed border-[#CDBDF2] dark:border-[#49327A] flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       {wsForm.logoUrl ? (
                         <img
                           src={wsForm.logoUrl}
                           alt="Workspace logo"
-                          className="w-11 h-11 rounded-xl object-contain bg-white border border-[#E3D6C9] p-1 shrink-0"
+                          className="w-11 h-11 rounded-xl object-contain bg-white border border-[#E8E8EE] p-1 shrink-0"
                         />
                       ) : (
                         <span className="w-11 h-11 rounded-xl bg-[#F4F0FD] dark:bg-[#2E1E4E] text-[#6D28D9] dark:text-[#D7C4FA] flex items-center justify-center shrink-0">
@@ -577,7 +577,7 @@ export function AdminSettingsModule() {
                 </div>
               </div>
             ) : (
-              <div className="p-5 rounded-2xl bg-[#FFFDFB]/85 dark:bg-[#231438] border border-[#E1D5F4] dark:border-[#3E2A63] space-y-3">
+              <div className="p-5 rounded-2xl bg-[#FFFFFF]/85 dark:bg-[#231438] border border-[#E1D5F4] dark:border-[#3E2A63] space-y-3">
                 <p className="text-sm font-semibold">Custom Brand Colors &amp; Logo</p>
                 <p className="text-xs text-[#6C525B] dark:text-[#C6A8B2]">
                   Upgrade to Growth to customize your workspace theme color and display your company logo in the menu.
@@ -659,7 +659,7 @@ export function AdminSettingsModule() {
       {tab === 'team' && adminData && (
         <div className="space-y-6">
           <div className="bento-card overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#E6D9CC] dark:border-[#3E1A28] flex items-center justify-between gap-3">
+            <div className="px-6 py-4 border-b border-[#E8E8EE] dark:border-[#3E1A28] flex items-center justify-between gap-3">
               <h2 className="text-base font-semibold">Team Members ({adminData.members.length})</h2>
               {can('users.manage') && (
                 <button
@@ -682,9 +682,9 @@ export function AdminSettingsModule() {
                     <th className="py-3 px-6 font-semibold text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#ECE1D6] dark:divide-[#3B1826]">
+                <tbody className="divide-y divide-[#EFEFF3] dark:divide-[#3B1826]">
                   {adminData.members.map((m) => (
-                    <tr key={m.id} className="hover:bg-[#FAF5EE] dark:hover:bg-[#2C101B]">
+                    <tr key={m.id} className="hover:bg-[#F7F7FA] dark:hover:bg-[#2C101B]">
                       <td className="py-3.5 px-6">
                         <p className="font-semibold">{m.profile?.fullName}</p>
                         <p className="text-xs text-[#70555E] dark:text-[#C2A4AE]">{m.profile?.email}</p>
@@ -828,7 +828,7 @@ export function AdminSettingsModule() {
                 <th className="py-3.5 px-6 font-semibold">Target</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#ECE1D6] dark:divide-[#3B1826]">
+            <tbody className="divide-y divide-[#EFEFF3] dark:divide-[#3B1826]">
               {adminData.auditLogs.length === 0 ? (
                 <tr>
                   <td colSpan={4} className="py-8 text-center text-xs text-[#70555E] dark:text-[#C2A4AE]">

@@ -115,7 +115,7 @@ export function ChatModule() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#2E0B18] dark:text-[#F8EFF2]">
+        <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#1F0A12] dark:text-[#F8EFF2]">
           Messages
         </h1>
         <p className="text-xs sm:text-sm text-[#70555E] dark:text-[#C2A4AE] mt-0.5 tabular-nums">
@@ -153,8 +153,8 @@ export function ChatModule() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 bento-card overflow-hidden min-h-[500px] sm:min-h-[580px]">
-        <div className="hidden lg:flex lg:col-span-4 border-r border-[#E6D9CC] dark:border-[#3E1A28] flex-col bg-[#FAF5EE]/60 dark:bg-[#1E0B13]">
-          <div className="p-4 border-b border-[#E6D9CC] dark:border-[#3E1A28]">
+        <div className="hidden lg:flex lg:col-span-4 border-r border-[#E8E8EE] dark:border-[#3E1A28] flex-col bg-[#F7F7FA]/60 dark:bg-[#1E0B13]">
+          <div className="p-4 border-b border-[#E8E8EE] dark:border-[#3E1A28]">
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -172,7 +172,7 @@ export function ChatModule() {
                   onClick={() => setActiveConvId(c.id)}
                   className={`w-full text-left px-4 py-3.5 rounded-2xl transition-all ${
                     active
-                      ? 'bg-white dark:bg-[#321320] shadow-xs border border-[#E6D9CC] dark:border-[#522135]'
+                      ? 'bg-white dark:bg-[#321320] shadow-xs border border-[#E8E8EE] dark:border-[#522135]'
                       : 'hover:bg-white/70 dark:hover:bg-[#2A101B]'
                   }`}
                 >
@@ -195,7 +195,7 @@ export function ChatModule() {
         </div>
 
         <div className="lg:col-span-8 flex flex-col min-w-0">
-          <div className="px-5 sm:px-6 py-4 border-b border-[#E6D9CC] dark:border-[#3E1A28] flex items-center justify-between bg-white dark:bg-[#230D16]">
+          <div className="px-5 sm:px-6 py-4 border-b border-[#E8E8EE] dark:border-[#3E1A28] flex items-center justify-between bg-white dark:bg-[#230D16]">
             <div className="min-w-0">
               <h2 className="font-display text-base sm:text-lg font-semibold text-[#2E0B18] dark:text-[#F8EFF2] truncate">
                 {activeConv?.title || 'Select a channel'}
@@ -206,7 +206,7 @@ export function ChatModule() {
             </div>
           </div>
 
-          <div className="flex-1 p-5 space-y-4 overflow-y-auto bg-[#FAF5EE]/60 dark:bg-[#17080E]">
+          <div className="flex-1 p-5 space-y-4 overflow-y-auto bg-[#F7F7FA]/60 dark:bg-[#17080E]">
             {threadMessages.map((m) => {
               const isMe = m.senderId === session?.user.id;
               return (
@@ -218,7 +218,7 @@ export function ChatModule() {
                     className={`max-w-[85%] sm:max-w-lg rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                       isMe
                         ? 'btn-ink'
-                        : 'bg-white dark:bg-[#28101A] border border-[#EAE0D5] dark:border-[#3E1A28] text-[#2E0B18] dark:text-[#F8EFF2]'
+                        : 'bg-white dark:bg-[#28101A] border border-[#ECECF1] dark:border-[#3E1A28] text-[#2E0B18] dark:text-[#F8EFF2]'
                     }`}
                   >
                     <p>{m.body}</p>
@@ -235,7 +235,7 @@ export function ChatModule() {
 
           <form
             onSubmit={handleSend}
-            className="p-3.5 sm:p-4 border-t border-[#E6D9CC] dark:border-[#3E1A28] flex gap-2 bg-white dark:bg-[#230D16]"
+            className="p-3.5 sm:p-4 border-t border-[#E8E8EE] dark:border-[#3E1A28] flex gap-2 bg-white dark:bg-[#230D16]"
           >
             <input
               value={draft}
@@ -333,7 +333,7 @@ export function CalendarModule() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#2E0B18] dark:text-[#F8EFF2]">
+          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#1F0A12] dark:text-[#F8EFF2]">
             Schedule
           </h1>
           <p className="text-sm text-[#70555E] dark:text-[#C2A4AE] mt-0.5 tabular-nums">
@@ -377,7 +377,7 @@ export function CalendarModule() {
                 className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors ${
                   selectedDay === 'all'
                     ? 'bg-[#FDF0F3] text-[#8F2246] dark:bg-[#351422] dark:text-[#D6B08A]'
-                    : 'text-[#7E636C] hover:bg-[#FAF5EE] dark:hover:bg-[#321420]'
+                    : 'text-[#7E636C] hover:bg-[#F7F7FA] dark:hover:bg-[#321420]'
                 }`}
               >
                 All week ({sortedEvents.length})
@@ -393,7 +393,7 @@ export function CalendarModule() {
                     key={w.date}
                     type="button"
                     onClick={() => setSelectedDay(isActive ? 'all' : w.date)}
-                    className="py-2 rounded-2xl flex flex-col items-center gap-1.5 hover:bg-[#FAF5EE] dark:hover:bg-[#2E131E] transition-colors"
+                    className="py-2 rounded-2xl flex flex-col items-center gap-1.5 hover:bg-[#F7F7FA] dark:hover:bg-[#2E131E] transition-colors"
                   >
                     <span className="text-[11px] font-medium text-[#7E636C] dark:text-[#C2A4AE]">
                       {w.day}
@@ -543,7 +543,7 @@ export function CalendarModule() {
                   return (
                     <div
                       key={day}
-                      className="min-h-[84px] border border-[#E6D9CC] dark:border-[#3E1A28] rounded-2xl p-2 bg-[#FAF5EE] dark:bg-[#1C0A11]"
+                      className="min-h-[84px] border border-[#E8E8EE] dark:border-[#3E1A28] rounded-2xl p-2 bg-[#F7F7FA] dark:bg-[#1C0A11]"
                     >
                       <span className="font-mono text-xs font-semibold text-[#2E0B18] dark:text-[#F8EFF2] tabular-nums">
                         {day}
@@ -720,7 +720,7 @@ export function CalendarModule() {
                     key={lbl}
                     type="button"
                     onClick={() => setForm({ ...form, locationOrLink: loc })}
-                    className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-[#FAF5EE] text-[#6E4B3A] dark:bg-[#301E17] dark:text-[#E5CEBE]"
+                    className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-[#F7F7FA] text-[#6E4B3A] dark:bg-[#301E17] dark:text-[#E5CEBE]"
                   >
                     {lbl}
                   </button>

@@ -273,7 +273,7 @@ export function SuperAdminModule({
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#2E0B18] dark:text-[#F8EFF2]">
+          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#1F0A12] dark:text-[#F8EFF2]">
             {activeSection === 'sa_overview' && 'Platform Control'}
             {activeSection === 'sa_companies' && 'Companies'}
             {activeSection === 'sa_plans' && 'Plans & Entitlements'}
@@ -392,7 +392,7 @@ export function SuperAdminModule({
                         <img
                           src={t.workspace.logoUrl}
                           alt={t.workspace.name}
-                          className="w-11 h-11 rounded-2xl object-contain bg-white p-1 border border-[#E6D9CC] shrink-0"
+                          className="w-11 h-11 rounded-2xl object-contain bg-white p-1 border border-[#E8E8EE] shrink-0"
                         />
                       ) : (
                         <span
@@ -475,7 +475,7 @@ export function SuperAdminModule({
                       <button
                         type="button"
                         onClick={() => openCompanyManager(t)}
-                        className="px-3.5 py-2 text-xs font-semibold bg-white dark:bg-[#2F131E] border border-[#DFD1C4] dark:border-[#4B2031] text-[#2E0B18] dark:text-[#F8EFF2] hover:border-[#8F2246] rounded-full inline-flex items-center gap-1.5"
+                        className="px-3.5 py-2 text-xs font-semibold bg-white dark:bg-[#2F131E] border border-[#DEDEE6] dark:border-[#4B2031] text-[#2E0B18] dark:text-[#F8EFF2] hover:border-[#8F2246] rounded-full inline-flex items-center gap-1.5"
                       >
                         <Settings2 className="w-3.5 h-3.5" />
                         <span>Manage{overrideCount > 0 ? ` (${overrideCount})` : ''}</span>

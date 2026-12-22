@@ -321,670 +321,596 @@ export function OverviewModule({
     ? priorityProject.progress || Math.max(42, productivityPct)
     : 68;
 
-  const todoTasks = sortedOpenTasks.filter((t) => t.status === 'todo');
-  const inProgressTasks = sortedOpenTasks.filter(
-    (t) => t.status === 'in_progress' || t.status === 'review'
-  );
-  const completedTasks = tasks.filter((t) => t.status === 'completed');
-
-  const boardColumns = [
-    {
-      key: 'todo',
-      label: 'To Do',
-      dot: 'bg-[#B42348]',
-      items: todoTasks.slice(0, 3),
-      count: todoTasks.length,
-    },
-    {
-      key: 'in_progress',
-      label: 'In Progress',
-      dot: 'bg-[#D97706]',
-      items: inProgressTasks.slice(0, 3),
-      count: inProgressTasks.length,
-    },
-    {
-      key: 'completed',
-      label: 'Completed',
-      dot: 'bg-[#1D7A4E]',
-      items: completedTasks.slice(0, 3),
-      count: completedTasks.length,
-    },
-  ];
-
-  const quickTools = [
-    {
-      label: 'AI Perform',
-      icon: Wand2,
-      bg: 'bg-[#FDF0F3] text-[#9E244D] dark:bg-[#351422] dark:text-[#F4B4C8]',
-      action: () => onPerformTaskWithAi?.(immediatePriorityQueue[0] || null),
-    },
-    {
-      label: 'New Task',
-      icon: Plus,
-      bg: 'bg-[#EEF8F2] text-[#1D7A4E] dark:bg-[#132C20] dark:text-[#7CE0AD]',
-      action: () => onNavigateTab('tasks'),
-    },
-    {
-      label: 'Calendar',
-      icon: Calendar,
-      bg: 'bg-[#F4F0FD] text-[#6842B5] dark:bg-[#24183B] dark:text-[#CBB5F7]',
-      action: () => onNavigateTab('calendar'),
-    },
-    {
-      label: 'Messages',
-      icon: MessageSquare,
-      bg: 'bg-[#FEF4E8] text-[#B86117] dark:bg-[#2F1E10] dark:text-[#F5B97C]',
-      action: () => onNavigateTab('chat'),
-    },
-    {
-      label: 'Files',
-      icon: FolderLock,
-      bg: 'bg-[#EEF8F2] text-[#1D7A4E] dark:bg-[#132C20] dark:text-[#7CE0AD]',
-      action: () => onNavigateTab('files'),
-    },
-    {
-      label: 'Analytics',
-      icon: BarChart3,
-      bg: 'bg-[#F4F0FD] text-[#6842B5] dark:bg-[#24183B] dark:text-[#CBB5F7]',
-      action: () => onNavigateTab('analytics'),
-    },
-  ];
-
+  // ---- Derived dashboard data -------------------------------------------------
   const avatars = [avatarAdmin, avatarTeam, avatarClient];
-  const mins = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
-  const secs = String(secondsLeft % 60).padStart(2, '0');
   const activeChannel = conversations[0];
   const latestMsg = activeChannel
     ? messages.filter((m) => m.conversationId === activeChannel.id).slice(-1)[0]
     : null;
-  const paidInvoicesCount = invoices.filter((i) => i.status === 'paid').length;
+
+  const projectBuckets = {
+    inProgress: projects.filter((p) => p.status === 'in_progress' || p.status === 'in_review').length,
+    completed: projects.filter((p) => p.status === 'completed').length,
+    notStarted: projects.filter((p) => ['planning', 'not_started', 'on_hold'].includes(p.status)).length,
+  };
+  const projectTotal = Math.max(1, projects.length);
+
+  const invoiceRows = [
+    {
+      key: 'overdue',
+      label: 'Overdue',
+      color: '#B42348',
+      items: invoices.filter((i) => i.status === 'overdue'),
+    },
+    {
+      key: 'sent',
+      label: 'Awaiting payment',
+      color: '#D97706',
+      items: invoices.filter((i) => i.status === 'sent'),
+    },
+    {
+      key: 'paid',
+      label: 'Paid',
+      color: '#1D7A4E',
+      items: invoices.filter((i) => i.status === 'paid'),
+    },
+    {
+      key: 'draft',
+      label: 'Draft',
+      color: '#8B8592',
+      items: invoices.filter((i) => i.status === 'draft'),
+    },
+  ].map((row) => ({ ...row, total: row.items.reduce((s, i) => s + (i.totalAmount || 0), 0) }));
+  const invoiceMax = Math.max(1, ...invoiceRows.map((r) => r.total));
+
+  const upcomingEvents = [...events].sort((a, b) => a.startAt.localeCompare(b.startAt)).slice(0, 3);
+  const spotlightClient = priorityProject?.clientId ? clientMap.get(priorityProject.clientId) : undefined;
+  const stages = ['Planning', 'In progress', 'Review', 'Delivered'];
+  const stageIndex = priorityProject
+    ? priorityProject.status === 'completed'
+      ? 3
+      : priorityProject.status === 'in_review'
+        ? 2
+        : priorityProject.status === 'in_progress'
+          ? 1
+          : 0
+    : 0;
+
+  const TASK_TINTS: Record<string, string> = {
+    urgent: 'bg-[#FDF1F4] border-[#F6DCE4] dark:bg-[#2E121C] dark:border-[#4A1D2E]',
+    high: 'bg-[#FEF6EC] border-[#F6E3CB] dark:bg-[#2B1C10] dark:border-[#4A3119]',
+    medium: 'bg-[#F5F2FD] border-[#E4DCF8] dark:bg-[#1F1730] dark:border-[#352850]',
+    low: 'bg-[#F0F8F3] border-[#D6EDDF] dark:bg-[#12261B] dark:border-[#21402F]',
+  };
+
+  const stats = [
+    {
+      label: 'Open tasks',
+      value: String(sortedOpenTasks.length),
+      note: `${urgentOrHighCount} high priority`,
+      noteTone: urgentOrHighCount ? 'text-[#B42348] dark:text-[#F4B4C8]' : 'text-[#6B6470] dark:text-[#C2A4AE]',
+      icon: CheckSquare,
+      tile: 'bg-[#FDF0F3] text-[#A5264F] dark:bg-[#351422] dark:text-[#F4B4C8]',
+      tab: 'tasks',
+    },
+    {
+      label: 'Active projects',
+      value: String(overview.activeProjects),
+      note: `${overview.completedProjects} completed`,
+      noteTone: 'text-[#6B6470] dark:text-[#C2A4AE]',
+      icon: FolderKanban,
+      tile: 'bg-[#F4F0FD] text-[#6842B5] dark:bg-[#24183B] dark:text-[#CBB5F7]',
+      tab: 'projects',
+    },
+    {
+      label: 'Collected',
+      value: formatNairaCompact(overview.paidRevenue),
+      note: `${invoiceRows[2].items.length} invoice${invoiceRows[2].items.length === 1 ? '' : 's'} paid`,
+      noteTone: 'text-[#1D7A4E] dark:text-[#7CE0AD]',
+      icon: Receipt,
+      tile: 'bg-[#EEF8F2] text-[#1D7A4E] dark:bg-[#132C20] dark:text-[#7CE0AD]',
+      tab: 'billing',
+    },
+    {
+      label: 'Outstanding',
+      value: formatNairaCompact(overview.outstandingRevenue),
+      note: `${overview.totalClients} clients · ${overview.onboardingClients} onboarding`,
+      noteTone: 'text-[#B86117] dark:text-[#F5B97C]',
+      icon: AlertCircle,
+      tile: 'bg-[#FEF4E8] text-[#B86117] dark:bg-[#2F1E10] dark:text-[#F5B97C]',
+      tab: 'billing',
+    },
+  ];
+
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+
+  const cardTitle = 'text-[15px] font-semibold text-[#1F0A12] dark:text-[#F8EFF2]';
+  const muted = 'text-[#6B6470] dark:text-[#C2A4AE]';
+  const iconBtn =
+    'w-9 h-9 rounded-full border border-[#ECECF1] dark:border-[#3E1A28] flex items-center justify-center text-[#1F0A12] dark:text-[#F8EFF2] hover:bg-[#F5F5F8] dark:hover:bg-white/5 transition-colors shrink-0';
+
+  // Donut geometry
+  const R = 42;
+  const C = 2 * Math.PI * R;
+  const segs = [
+    { value: projectBuckets.inProgress, color: '#A5264F' },
+    { value: projectBuckets.completed, color: '#1D7A4E' },
+    { value: projectBuckets.notStarted, color: '#E3DDE6' },
+  ];
+  let offsetAcc = 0;
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-[1fr_328px] gap-6 items-start">
-      {/* Main Center Stage — Clean, Spacious, Priority-Ordered */}
-      <div className="space-y-6 min-w-0">
-        {/* Greeting & Actions */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
-          <div className="min-w-0">
-            <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#2E0B18] dark:text-[#F8EFF2]">
-              Good morning, {firstName}
-            </h1>
-            <p className="text-sm text-[#70555E] dark:text-[#C2A4AE] mt-0.5 tabular-nums">
-              {urgentOrHighCount} priority items · {overview.activeProjects} active projects
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              disabled={prioritizing}
-              onClick={() => void handlePrioritizeDay()}
-              className="px-4 py-2 text-xs sm:text-sm font-semibold section-lavender text-[#5C36A6] dark:text-[#D5C2FB] hover:opacity-90 rounded-full inline-flex items-center gap-1.5 transition-opacity whitespace-nowrap disabled:opacity-60"
-            >
-              {prioritizing ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Sparkles className="w-3.5 h-3.5" />
-              )}
-              <span>{prioritizing ? 'Prioritizing...' : 'AI Prioritize'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('tasks')}
-              className="px-4 py-2 text-xs sm:text-sm font-semibold btn-ink rounded-full inline-flex items-center gap-1.5 whitespace-nowrap"
-            >
-              <Plus className="w-4 h-4" />
-              <span>New Task</span>
-            </button>
-          </div>
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div className="min-w-0">
+          <p className={`text-sm ${muted}`}>{session?.activeWorkspace.name}</p>
+          <h1 className="mt-0.5 text-[26px] sm:text-[32px] font-semibold tracking-tight text-[#1F0A12] dark:text-[#F8EFF2] leading-tight">
+            {greeting}, {firstName}
+          </h1>
+          <p className={`text-sm mt-1 ${muted}`}>
+            You have{' '}
+            <span className="font-semibold text-[#B42348] dark:text-[#F4B4C8]">{sortedOpenTasks.length} open tasks</span>
+            {urgentOrHighCount > 0 && (
+              <>
+                , <span className="font-semibold text-[#1D7A4E] dark:text-[#7CE0AD]">{urgentOrHighCount} need attention first</span>
+              </>
+            )}
+            .
+          </p>
         </div>
-
-        {/* TIER 1: BIGGER SOFT-TINTED METRIC BOXES */}
-        <section aria-label="Workspace Summary" className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            disabled={prioritizing}
+            onClick={() => void handlePrioritizeDay()}
+            className="px-4 py-2.5 text-sm font-semibold rounded-full bg-white dark:bg-[#230D16] border border-[#ECECF1] dark:border-[#3E1A28] text-[#1F0A12] dark:text-[#F8EFF2] inline-flex items-center gap-2 hover:shadow-sm transition-shadow disabled:opacity-60"
+          >
+            {prioritizing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4 text-[#6842B5]" />}
+            {prioritizing ? 'Thinking…' : 'Plan my day'}
+          </button>
           <button
             type="button"
             onClick={() => onNavigateTab('tasks')}
-            className="workspace-summary-card p-5 flex items-center gap-4 text-left hover:-translate-y-0.5 transition-all"
+            className="px-4 py-2.5 text-sm font-semibold rounded-full btn-burgundy inline-flex items-center gap-2"
           >
-            <span className="w-11 h-11 rounded-2xl bg-white/85 dark:bg-[#3F1929] text-[#B42348] dark:text-[#F8B4C6] flex items-center justify-center shrink-0">
-              <CheckSquare className="w-5 h-5" />
-            </span>
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-[#7D4B5A] dark:text-[#D9B4C0]">Open Tasks</p>
-              <p className="text-xl font-bold text-[#2E0B18] dark:text-[#F8EFF2] tabular-nums leading-tight mt-0.5">
-                {overview.pendingTasks}
-              </p>
-              <p className="text-[11px] font-medium text-[#B42348] dark:text-[#F8B4C6] tabular-nums mt-0.5">
-                {overview.overdueTasks} due soon
-              </p>
-            </div>
+            <Plus className="w-4 h-4" /> New task
           </button>
+        </div>
+      </div>
 
-          <button
-            type="button"
-            onClick={() => onNavigateTab('billing')}
-            className="workspace-summary-card p-5 flex items-center gap-4 text-left hover:-translate-y-0.5 transition-all"
-          >
-            <span className="w-11 h-11 rounded-2xl bg-white/85 dark:bg-[#1B3A2A] text-[#1D7A4E] dark:text-[#7CE0AD] flex items-center justify-center shrink-0">
-              <Receipt className="w-5 h-5" />
-            </span>
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-[#3F6B54] dark:text-[#A5D9BE]">Collected</p>
-              <p className="text-xl font-bold text-[#143D29] dark:text-[#F0FBF5] tabular-nums leading-tight mt-0.5 truncate">
-                {formatNairaCompact(overview.paidRevenue)}
-              </p>
-              <p className="text-[11px] font-medium text-[#1D7A4E] dark:text-[#7CE0AD] tabular-nums truncate mt-0.5">
-                {paidInvoicesCount} paid · {formatNairaCompact(overview.outstandingRevenue)} due
-              </p>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigateTab('projects')}
-            className="workspace-summary-card p-5 flex items-center gap-4 text-left hover:-translate-y-0.5 transition-all"
-          >
-            <span className="w-11 h-11 rounded-2xl bg-white/85 dark:bg-[#2F214C] text-[#6842B5] dark:text-[#CBB5F7] flex items-center justify-center shrink-0">
-              <FolderKanban className="w-5 h-5" />
-            </span>
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-[#5A477D] dark:text-[#C4B5E3]">Projects</p>
-              <p className="text-xl font-bold text-[#251547] dark:text-[#F6F2FF] tabular-nums leading-tight mt-0.5">
-                {overview.activeProjects} active
-              </p>
-              <p className="text-[11px] font-medium text-[#6842B5] dark:text-[#CBB5F7] tabular-nums mt-0.5">
-                {overview.activeClients} clients
-              </p>
-            </div>
-          </button>
-        </section>
-
-        {/* TIER 2: PRIORITY QUEUE + ONE-CLICK AI PERFORM */}
-        <section aria-label="Priority Queue" className="bento-card p-6 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="w-10 h-10 rounded-2xl bg-[#FEF4E8] dark:bg-[#352112] text-[#C26318] dark:text-[#F6BC81] flex items-center justify-center shrink-0">
-                <Flame className="w-5 h-5" />
-              </span>
-              <div className="min-w-0">
-                <h2 className="text-base sm:text-lg font-semibold text-[#2E0B18] dark:text-[#F8EFF2]">
-                  Top Priorities
-                </h2>
-                <p className="text-xs text-[#70555E] dark:text-[#C2A4AE]">
-                  Focus here first or let AI complete any task
-                </p>
-              </div>
-            </div>
+      {/* Stat row */}
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+        {stats.map((st) => {
+          const Icon = st.icon;
+          return (
             <button
+              key={st.label}
               type="button"
-              onClick={() => onPerformTaskWithAi?.(immediatePriorityQueue[0] || null)}
-              className="self-start sm:self-auto px-3.5 py-2 rounded-full bg-[#FDF0F3] hover:bg-[#F8DCE4] dark:bg-[#381422] dark:hover:bg-[#491B2D] text-[#8F2246] dark:text-[#F4B8CA] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              onClick={() => onNavigateTab(st.tab)}
+              className="bento-card p-4 sm:p-5 text-left hover:-translate-y-0.5 transition-transform"
             >
-              <Wand2 className="w-3.5 h-3.5" />
-              <span>AI Assistant</span>
-            </button>
-          </div>
-
-          {priorityError && (
-            <div className="p-3.5 rounded-2xl section-rose flex items-center gap-2.5 text-xs text-[#8F2246] dark:text-[#F6C8D6]">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{priorityError}</span>
-            </div>
-          )}
-
-          {priorityPlan && (
-            <div className="section-lavender p-4 space-y-2.5">
-              <div className="flex items-start gap-3">
-                <span className="w-9 h-9 rounded-xl bg-white/90 dark:bg-[#2F214C] text-[#6842B5] dark:text-[#D5C2FB] flex items-center justify-center shrink-0">
-                  <Sparkles className="w-4 h-4" />
+              <div className="flex items-center gap-2.5">
+                <span className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0 ${st.tile}`}>
+                  <Icon className="w-[18px] h-[18px]" />
                 </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[#6842B5] dark:text-[#D5C2FB]">
-                    AI Priority Brief
-                  </p>
-                  <p className="text-sm font-semibold text-[#2E0B18] dark:text-[#F8EFF2] mt-0.5">
-                    {priorityPlan.headline}
-                  </p>
-                  <p className="text-xs text-[#5E4A73] dark:text-[#D1C3E6] mt-1 leading-relaxed">
-                    {priorityPlan.executiveBrief}
-                  </p>
-                </div>
+                <span className={`text-xs sm:text-sm font-medium leading-tight ${muted}`}>{st.label}</span>
               </div>
-              {priorityPlan.quickWins.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {priorityPlan.quickWins.slice(0, 3).map((win, idx) => (
-                    <span
-                      key={idx}
-                      className="px-2.5 py-1 rounded-full bg-white/85 dark:bg-[#2A1D42] text-[11px] font-medium text-[#4D3084] dark:text-[#DFD2FA]"
-                    >
-                      ✓ {win}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+              <p className="mt-3 sm:mt-4 text-[22px] sm:text-[30px] font-semibold tracking-tight tabular-nums text-[#1F0A12] dark:text-[#F8EFF2] leading-none">
+                {st.value}
+              </p>
+              <p className={`mt-2 text-xs font-medium ${st.noteTone}`}>{st.note}</p>
+            </button>
+          );
+        })}
+      </div>
 
-          <div className="space-y-3">
-            {immediatePriorityQueue.length === 0 ? (
-              <div className="py-6 text-center text-sm text-[#70555E] dark:text-[#C2A4AE]">
-                All priority items are complete.
-              </div>
-            ) : (
-              immediatePriorityQueue.map((t, idx) => {
-                const clientLabel = t.clientId
-                  ? clientMap.get(t.clientId) || 'Client'
-                  : 'Internal';
-                const badgeCls = PRIORITY_BADGE[t.priority] || PRIORITY_BADGE.medium;
-
-                return (
-                  <div
-                    key={t.id}
-                    className="p-4 rounded-2xl bg-[#FAF5EE] dark:bg-[#2A101B] border border-[#EAE0D5] dark:border-[#3F1A28] flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-[#D4B9A1] dark:hover:border-[#8F2246] transition-all"
-                  >
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <span className="w-8 h-8 rounded-xl bg-white dark:bg-[#351422] border border-[#E6D9CC] dark:border-[#4D2132] text-xs font-bold text-[#6F1634] dark:text-[#E6C5A3] flex items-center justify-center shrink-0 tabular-nums">
-                        P{idx + 1}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-sm font-semibold text-[#2E0B18] dark:text-[#F8EFF2] truncate">
-                            {t.title}
-                          </p>
-                          <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase ${badgeCls}`}>
-                            {t.priority}
-                          </span>
-                        </div>
-                        <p className="text-xs text-[#70555E] dark:text-[#C2A4AE] mt-0.5 truncate tabular-nums">
-                          {clientLabel} · {t.dueDate}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => onPerformTaskWithAi?.(t)}
-                        className="px-3.5 py-2 rounded-full btn-ink text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
-                      >
-                        <Sparkles className="w-3.5 h-3.5" />
-                        <span>AI Perform</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleToggleTaskDone(t)}
-                        className="w-9 h-9 rounded-full bg-white dark:bg-[#230D16] border border-[#DFD1C4] dark:border-[#4B2031] hover:border-[#1D7A4E] text-[#70555E] hover:text-[#1D7A4E] flex items-center justify-center transition-colors"
-                        title="Mark completed"
-                        aria-label={`Complete ${t.title}`}
-                      >
-                        <Check className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })
-            )}
+      {/* Bento grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)_minmax(0,1fr)] gap-5 items-start">
+        {/* ---------- Column 1: My tasks + cash ---------- */}
+        <div className="space-y-5 min-w-0 md:row-span-2 lg:row-span-1">
+        <div className="bento-card p-5 sm:p-6">
+          <div className="flex items-center justify-between">
+            <h2 className={cardTitle}>My tasks</h2>
+            <button type="button" onClick={() => onNavigateTab('tasks')} className={iconBtn} aria-label="Open tasks">
+              <Plus className="w-4 h-4" />
+            </button>
           </div>
-        </section>
-
-        {/* TIER 3: FLAGSHIP PROJECT SPOTLIGHT (SOFT APRICOT SECTION BOX) */}
-        <section
-          aria-label="Flagship Project"
-          className="section-apricot p-6 flex flex-col md:flex-row md:items-center justify-between gap-5"
-        >
-          <div className="space-y-3 min-w-0 flex-1">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#B86117] dark:text-[#F5B97C]">
-              <FolderKanban className="w-3.5 h-3.5" />
-              <span>Active Spotlight</span>
+          <div className="mt-3 flex items-center gap-2">
+            <span className="px-3 py-1 rounded-full text-xs font-semibold bg-[#1F0A12] text-white dark:bg-white dark:text-[#1F0A12]">
+              {sortedOpenTasks.length} open
             </span>
-
-            <div>
-              <h2 className="text-lg sm:text-xl font-semibold text-[#2E0B18] dark:text-[#F8EFF2] truncate">
-                {priorityProject?.name || 'Q4 Operations Rollout'}
-              </h2>
-              <p className="text-xs sm:text-sm text-[#735139] dark:text-[#DBBFAA] mt-0.5">
-                {priorityProject?.clientId
-                  ? clientMap.get(priorityProject.clientId) || 'Client delivery'
-                  : 'Workspace milestone'}{' '}
-                · Due {priorityProject?.deadline || 'Nov 30'}
-              </p>
-            </div>
-
-            <div className="flex items-center gap-3 max-w-md">
-              <div className="flex-1 h-2 rounded-full bg-white/85 dark:bg-[#1A110A]/70 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-[#D97706] to-[#B42348] transition-all duration-500"
-                  style={{ width: `${Math.min(100, Math.max(12, projectPct))}%` }}
-                />
-              </div>
-              <span className="text-xs font-semibold text-[#2E0B18] dark:text-[#F8EFF2] tabular-nums">
-                {projectPct}%
-              </span>
-            </div>
+            <span className={`px-3 py-1 rounded-full text-xs font-semibold border border-[#ECECF1] dark:border-[#3E1A28] ${muted}`}>
+              {completedTasksCount} done
+            </span>
           </div>
-
-          <div className="flex sm:flex-row md:flex-col items-center sm:items-stretch justify-between gap-3 shrink-0 md:w-44">
-            <div className="flex-1 rounded-2xl bg-white/90 dark:bg-[#23150C] p-3.5 text-left">
-              <p className="text-[11px] font-medium text-[#7E636C] dark:text-[#C2A4AE]">Completion</p>
-              <p className="text-2xl font-bold text-[#2E0B18] dark:text-[#F8EFF2] tabular-nums mt-0.5">
-                {Math.max(productivityPct, 68)}%
-              </p>
-              <p className="text-[11px] text-[#1D7A4E] dark:text-[#7CE0AD] font-medium">
-                {completedTasksCount}/{tasks.length} done
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('projects')}
-              className="px-4 py-2.5 rounded-2xl bg-white hover:bg-[#FFFDFB] dark:bg-[#3A2414] text-[#2E0B18] dark:text-[#F8EFF2] text-xs font-semibold inline-flex items-center justify-between gap-2 transition-colors border border-[#EED5BC] dark:border-[#5C3A20]"
-            >
-              <span>Open projects</span>
-              <ArrowUpRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </section>
-
-        {/* TIER 4: CLEAN TASK BOARD */}
-        <section aria-label="Task Board" className="space-y-3.5">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-base sm:text-lg font-semibold text-[#2E0B18] dark:text-[#F8EFF2]">
-              Today&apos;s Board
-            </h2>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('tasks')}
-              className="text-xs font-semibold text-[#8F2246] dark:text-[#D6B08A] hover:underline inline-flex items-center gap-1"
-            >
-              <span>All tasks</span>
-              <ArrowUpRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="flex md:grid md:grid-cols-3 gap-4 overflow-x-auto pb-2 md:pb-0 snap-x snap-mandatory no-scrollbar">
-            {boardColumns.map((col) => (
-              <div key={col.key} className="min-w-[260px] md:min-w-0 flex-1 snap-start space-y-3">
-                <div className="flex items-center justify-between px-1">
-                  <div className="flex items-center gap-2">
-                    <span className={`w-2 h-2 rounded-full ${col.dot}`} />
-                    <span className="text-xs font-semibold text-[#2E0B18] dark:text-[#F8EFF2]">
-                      {col.label}
-                    </span>
-                    <span className="text-xs text-[#8F747D] dark:text-[#A68691] tabular-nums">
-                      {col.count}
-                    </span>
-                  </div>
+          <div className="mt-4 space-y-3">
+            {sortedOpenTasks.slice(0, 5).map((task) => (
+              <div
+                key={task.id}
+                className={`group rounded-2xl border p-3.5 ${TASK_TINTS[task.priority] || TASK_TINTS.medium}`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-sm font-semibold text-[#1F0A12] dark:text-[#F8EFF2] leading-snug line-clamp-2">
+                    {task.title}
+                  </p>
                   <button
                     type="button"
-                    onClick={() => onNavigateTab('tasks')}
-                    className="p-1 rounded-lg text-[#8F747D] hover:text-[#2E0B18] dark:hover:text-white transition-colors"
-                    aria-label={`Add task in ${col.label}`}
+                    onClick={() => void handleToggleTaskDone(task)}
+                    className="w-6 h-6 rounded-full border border-[#CFCBD3] dark:border-[#5A3040] flex items-center justify-center shrink-0 hover:bg-[#1D7A4E] hover:border-[#1D7A4E] hover:text-white text-transparent transition-colors"
+                    aria-label={`Mark "${task.title}" done`}
+                    title="Mark done"
                   >
-                    <Plus className="w-3.5 h-3.5" />
+                    <Check className="w-3.5 h-3.5" />
                   </button>
                 </div>
-
-                <div className="space-y-3">
-                  {col.items.length === 0 ? (
-                    <div className="bento-card p-5 text-center text-xs text-[#8F747D] dark:text-[#A68691]">
-                      Empty
-                    </div>
-                  ) : (
-                    col.items.map((t) => {
-                      const clientLabel = t.clientId
-                        ? clientMap.get(t.clientId) || 'Client'
-                        : 'Internal';
-                      const badgeCls = PRIORITY_BADGE[t.priority] || PRIORITY_BADGE.medium;
-
-                      return (
-                        <div
-                          key={t.id}
-                          className="bento-card p-4 space-y-3 hover:shadow-[0_10px_24px_rgba(46,11,24,0.06)] transition-all"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold capitalize ${badgeCls}`}>
-                              {t.priority}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => void handleToggleTaskDone(t)}
-                              className={`w-6 h-6 rounded-full border flex items-center justify-center transition-colors ${
-                                t.status === 'completed'
-                                  ? 'bg-[#1D7A4E] border-[#1D7A4E] text-white'
-                                  : 'bg-[#FFFDFB] dark:bg-[#230D16] border-[#DACAC0] dark:border-[#4E2233] text-transparent hover:border-[#1D7A4E]'
-                              }`}
-                              aria-label="Toggle task completion"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-
-                          <p
-                            className={`text-sm font-semibold text-[#2E0B18] dark:text-[#F8EFF2] leading-snug ${
-                              t.status === 'completed' ? 'line-through opacity-60' : ''
-                            }`}
-                          >
-                            {t.title}
-                          </p>
-
-                          <div className="flex items-center justify-between gap-2 text-xs text-[#7E636C] dark:text-[#C2A4AE]">
-                            <span className="inline-flex items-center gap-1 tabular-nums">
-                              <Clock className="w-3 h-3" />
-                              {t.dueDate}
-                            </span>
-                            <span className="truncate max-w-[110px]">{clientLabel}</span>
-                          </div>
-                        </div>
-                      );
-                    })
+                <p className={`mt-1 text-xs ${muted} truncate`}>
+                  {(task.clientId && clientMap.get(task.clientId)) || 'Internal'} · due {task.dueDate.slice(5, 10)}
+                </p>
+                <div className="mt-2.5 flex items-center justify-between gap-2">
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide ${PRIORITY_BADGE[task.priority] || ''}`}>
+                    {task.priority}
+                  </span>
+                  {onPerformTaskWithAi && (
+                    <button
+                      type="button"
+                      onClick={() => onPerformTaskWithAi(task)}
+                      className="text-[11px] font-semibold text-[#6842B5] dark:text-[#CBB5F7] inline-flex items-center gap-1 opacity-80 group-hover:opacity-100"
+                    >
+                      <Wand2 className="w-3 h-3" /> AI perform
+                    </button>
                   )}
                 </div>
               </div>
             ))}
+            {sortedOpenTasks.length === 0 && (
+              <div className="rounded-2xl bg-[#F0F8F3] dark:bg-[#12261B] p-5 text-center">
+                <p className="text-sm font-semibold text-[#1D7A4E] dark:text-[#7CE0AD]">All caught up</p>
+                <p className={`text-xs mt-1 ${muted}`}>No open tasks right now.</p>
+              </div>
+            )}
           </div>
-        </section>
-
-        {/* Compact Team Update Bar */}
-        <div className="bento-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-8 h-8 rounded-full bg-[#FDF0F3] dark:bg-[#351422] text-[#8F2246] dark:text-[#D6B08A] text-xs font-semibold flex items-center justify-center shrink-0">
-              {initials(latestMsg?.senderName || firstName)}
-            </span>
-            <p className="text-xs text-[#6D4D57] dark:text-[#CAAEB8] truncate">
-              <span className="font-semibold text-[#2E0B18] dark:text-[#F8EFF2]">
-                {latestMsg?.senderName || 'Team'}:
-              </span>{' '}
-              {latestMsg?.body || 'All workspace streams synced.'}
-            </p>
-          </div>
-          <form onSubmit={handleQuickChatSend} className="flex items-center gap-2 sm:w-72 shrink-0">
-            <input
-              value={chatDraft}
-              onChange={(e) => setChatDraft(e.target.value)}
-              placeholder="Quick update..."
-              className="flex-1 min-w-0 px-3.5 py-1.5 text-xs input-surface rounded-full"
-            />
-            <button
-              type="submit"
-              className="w-8 h-8 rounded-full btn-ink flex items-center justify-center shrink-0"
-              aria-label="Send quick update"
-            >
-              <Send className="w-3.5 h-3.5" />
-            </button>
-          </form>
-        </div>
-      </div>
-
-      {/* Right Rail — Clean Shortcuts, Deadlines, Workload, Focus Timer */}
-      <aside className="space-y-5 min-w-0">
-        {/* Quick Shortcuts */}
-        <div className="bento-card p-5 space-y-3.5">
-          <h2 className="text-sm font-semibold text-[#2E0B18] dark:text-[#F8EFF2]">Quick tools</h2>
-          <div className="grid grid-cols-3 gap-2.5">
-            {quickTools.map((tool) => {
-              const Icon = tool.icon;
-              return (
-                <button
-                  key={tool.label}
-                  type="button"
-                  onClick={tool.action}
-                  className="p-3 rounded-2xl bg-[#FAF5EE] hover:bg-white dark:bg-[#2C121C] dark:hover:bg-[#351623] border border-[#EAE0D5] dark:border-[#441D2D] flex flex-col items-center gap-2 transition-all"
-                >
-                  <span className={`w-9 h-9 rounded-xl flex items-center justify-center ${tool.bg}`}>
-                    <Icon className="w-4 h-4" />
-                  </span>
-                  <span className="text-[11px] font-medium text-[#4D2231] dark:text-[#E7D5DB] truncate max-w-full">
-                    {tool.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Upcoming Deadlines */}
-        <div className="bento-card p-5 space-y-3.5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-[#2E0B18] dark:text-[#F8EFF2]">Upcoming</h2>
+          {sortedOpenTasks.length > 5 && (
             <button
               type="button"
-              onClick={() => onNavigateTab('calendar')}
-              className="text-xs font-medium text-[#8F2246] dark:text-[#D6B08A] hover:underline"
+              onClick={() => onNavigateTab('tasks')}
+              className={`mt-4 w-full py-2.5 rounded-full text-xs font-semibold bg-[#F5F5F8] dark:bg-white/5 ${muted} hover:text-[#1F0A12]`}
             >
-              Calendar
+              See all {sortedOpenTasks.length} tasks
             </button>
-          </div>
-          <div className="space-y-3">
-            {events.length === 0 ? (
-              <p className="text-xs text-[#70555E] dark:text-[#C2A4AE] py-3">
-                No upcoming sessions.
+          )}
+        </div>
+
+            {/* Revenue split */}
+            <div className="bento-card p-5 sm:p-6 flex flex-col">
+              <div className="flex items-center justify-between">
+                <h2 className={cardTitle}>Cash position</h2>
+                <button type="button" onClick={() => onNavigateTab('billing')} className={iconBtn} aria-label="Open billing">
+                  <ArrowUpRight className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="mt-5 space-y-4 flex-1">
+                {[
+                  { label: 'Collected', value: overview.paidRevenue, color: '#1D7A4E' },
+                  { label: 'Outstanding', value: overview.outstandingRevenue, color: '#D97706' },
+                  { label: 'Pipeline', value: overview.pipelineValue, color: '#6842B5' },
+                ].map((row) => {
+                  const max = Math.max(1, overview.paidRevenue, overview.outstandingRevenue, overview.pipelineValue);
+                  return (
+                    <div key={row.label}>
+                      <div className="flex items-center justify-between text-xs">
+                        <span className={muted}>{row.label}</span>
+                        <span className="font-semibold tabular-nums text-[#1F0A12] dark:text-[#F8EFF2]">
+                          {formatNairaCompact(row.value)}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-2.5 rounded-full bg-[#F1EFF3] dark:bg-[#2C121C] overflow-hidden">
+                        <div
+                          className="h-full rounded-full"
+                          style={{ width: `${Math.max(4, (row.value / max) * 100)}%`, backgroundColor: row.color }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className={`mt-4 text-xs ${muted}`}>
+                {overview.activeClients} active clients · {overview.onboardingClients} onboarding
               </p>
+            </div>
+        </div>
+
+        {/* ---------- Column 2: Overviews ---------- */}
+        <div className="space-y-5 min-w-0">
+          <div>
+            {/* Projects donut */}
+            <div className="bento-card p-5 sm:p-6">
+              <div className="flex items-center justify-between">
+                <h2 className={cardTitle}>Projects overview</h2>
+                <button type="button" onClick={() => onNavigateTab('projects')} className={iconBtn} aria-label="Open projects">
+                  <ArrowUpRight className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="mt-4 flex flex-col sm:flex-row items-center gap-6">
+                <svg viewBox="0 0 110 110" className="w-36 h-36 -rotate-90 shrink-0">
+                  <circle cx="55" cy="55" r={R} fill="none" stroke="#F1EFF3" strokeWidth="14" className="dark:stroke-[#2C121C]" />
+                  {segs.map((sg, i) => {
+                    const len = (sg.value / projectTotal) * C;
+                    const el = (
+                      <circle
+                        key={i}
+                        cx="55"
+                        cy="55"
+                        r={R}
+                        fill="none"
+                        stroke={sg.color}
+                        strokeWidth="14"
+                        strokeDasharray={`${Math.max(0, len - (len > 4 ? 3 : 0))} ${C}`}
+                        strokeDashoffset={-offsetAcc}
+                        strokeLinecap="butt"
+                      />
+                    );
+                    offsetAcc += len;
+                    return el;
+                  })}
+                </svg>
+              <div className="flex-1 w-full grid grid-cols-3 sm:grid-cols-1 gap-2.5 text-xs">
+                <span className={`flex items-center gap-2 whitespace-nowrap rounded-xl bg-[#F7F7FA] dark:bg-white/5 px-3 py-2 ${muted}`}>
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#A5264F]" /> In progress: <b className="text-[#1F0A12] dark:text-white">{projectBuckets.inProgress}</b>
+                </span>
+                <span className={`flex items-center gap-2 whitespace-nowrap rounded-xl bg-[#F7F7FA] dark:bg-white/5 px-3 py-2 ${muted}`}>
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#1D7A4E]" /> Done: <b className="text-[#1F0A12] dark:text-white">{projectBuckets.completed}</b>
+                </span>
+                <span className={`flex items-center gap-2 whitespace-nowrap rounded-xl bg-[#F7F7FA] dark:bg-white/5 px-3 py-2 ${muted}`}>
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#E3DDE6]" /> Not started: <b className="text-[#1F0A12] dark:text-white">{projectBuckets.notStarted}</b>
+                </span>
+              </div>
+              </div>
+            </div>
+
+          </div>
+
+          {/* Invoice overview */}
+          <div className="bento-card p-5 sm:p-6">
+            <div className="flex items-center justify-between">
+              <h2 className={cardTitle}>Invoice overview</h2>
+              <button type="button" onClick={() => onNavigateTab('billing')} className={iconBtn} aria-label="Open invoices">
+                <ArrowUpRight className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="mt-4 space-y-4">
+              {invoiceRows.map((row) => (
+                <div key={row.key}>
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="font-medium text-[#1F0A12] dark:text-[#F8EFF2]">{row.label}</span>
+                    <span className={`text-xs tabular-nums ${muted}`}>
+                      {row.items.length} <span className="mx-1.5 opacity-40">|</span>
+                      <span className="font-semibold text-[#1F0A12] dark:text-[#F8EFF2]">{formatNairaCompact(row.total)}</span>
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-4 rounded-full bg-[#F1EFF3] dark:bg-[#2C121C] overflow-hidden">
+                    <div
+                      className="h-full rounded-full"
+                      style={{
+                        width: `${row.total ? Math.max(6, (row.total / invoiceMax) * 100) : 0}%`,
+                        backgroundColor: row.color,
+                        backgroundImage:
+                          'repeating-linear-gradient(90deg, rgba(255,255,255,0.18) 0 2px, transparent 2px 7px)',
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Project spotlight */}
+          {priorityProject && (
+            <div className="rounded-[1.5rem] p-6 sm:p-7 text-white bg-[radial-gradient(70%_90%_at_0%_0%,#A5264F_0%,transparent_70%),linear-gradient(140deg,#3A0A1C_0%,#5A1230_55%,#2A0815_100%)] shadow-[0_24px_48px_-24px_rgba(42,8,21,0.55)]">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-white/60">Project spotlight</p>
+                  <h2 className="mt-1 text-lg sm:text-xl font-semibold leading-snug">{priorityProject.name}</h2>
+                  <p className="mt-1 text-sm text-white/70 line-clamp-2">
+                    {spotlightClient ? `${spotlightClient} · ` : ''}
+                    {priorityProject.description}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('projects')}
+                  className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0"
+                  aria-label="Open project"
+                >
+                  <ArrowUpRight className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="mt-6 grid grid-cols-4 text-[11px] font-semibold uppercase tracking-wide">
+                {stages.map((st, i) => (
+                  <span key={st} className={i <= stageIndex ? 'text-[#F6D6E0]' : 'text-white/40'}>
+                    {st}
+                  </span>
+                ))}
+              </div>
+              <div className="mt-2 h-10 rounded-2xl bg-white/10 overflow-hidden relative">
+                <div
+                  className="h-full rounded-2xl bg-gradient-to-r from-[#F6D6E0] to-[#FFFFFF] flex items-center justify-end pr-3"
+                  style={{ width: `${Math.max(12, Math.min(100, projectPct))}%` }}
+                >
+                  <span className="text-xs font-bold text-[#5A1230] tabular-nums">{Math.round(projectPct)}%</span>
+                </div>
+              </div>
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-sm">
+                <div className="flex items-center -space-x-2">
+                  {avatars.map((src, i) => (
+                    <img key={i} src={src} alt="" className="w-8 h-8 rounded-full object-cover ring-2 ring-[#4A0F27]" />
+                  ))}
+                </div>
+                <div className="flex gap-3">
+                  <span className="px-3 py-1.5 rounded-xl bg-white/10 text-xs">
+                    <span className="text-white/60">Priority</span> <b className="capitalize">{priorityProject.priority}</b>
+                  </span>
+                  <span className="px-3 py-1.5 rounded-xl bg-white/10 text-xs">
+                    <span className="text-white/60">Due</span> <b>{priorityProject.deadline?.slice(0, 10) || '—'}</b>
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* ---------- Column 3: Assistant & schedule ---------- */}
+        <div className="min-w-0 md:col-span-2 lg:col-span-1 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-5 content-start">
+          {/* AI card */}
+          <div className="rounded-[1.5rem] p-5 bg-[#1F0A12] dark:bg-[#2C121C] text-white">
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-white/70">
+              <Sparkles className="w-3.5 h-3.5 text-[#D7C4FA]" /> AI suggestions
+            </p>
+            {priorityPlan ? (
+              <>
+                <p className="mt-2 text-sm font-semibold leading-snug">{priorityPlan.headline}</p>
+                <p className="mt-1.5 text-xs text-white/70 leading-relaxed">{priorityPlan.executiveBrief}</p>
+                {priorityPlan.quickWins.length > 0 && (
+                  <ul className="mt-3 space-y-1.5">
+                    {priorityPlan.quickWins.slice(0, 3).map((w, i) => (
+                      <li key={i} className="text-xs text-white/85 flex gap-2">
+                        <Check className="w-3.5 h-3.5 mt-0.5 text-[#9BE2BC] shrink-0" /> {w}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
             ) : (
-              events.slice(0, 3).map((ev, idx) => {
+              <>
+                <p className="mt-2 text-sm leading-snug text-white/90">
+                  {immediatePriorityQueue[0]
+                    ? `Start with “${immediatePriorityQueue[0].title}”. Want me to plan the rest of your day?`
+                    : 'Your queue is clear. Want a plan for tomorrow?'}
+                </p>
+                {priorityError && <p className="mt-2 text-xs text-[#F4B4C8]">{priorityError}</p>}
+                <div className="mt-3 flex gap-2">
+                  <button
+                    type="button"
+                    disabled={prioritizing}
+                    onClick={() => void handlePrioritizeDay()}
+                    className="px-3 py-1.5 rounded-full bg-white text-[#1F0A12] text-xs font-semibold disabled:opacity-60"
+                  >
+                    {prioritizing ? 'Planning…' : 'Yes, plan it'}
+                  </button>
+                  {immediatePriorityQueue[0] && onPerformTaskWithAi && (
+                    <button
+                      type="button"
+                      onClick={() => onPerformTaskWithAi(immediatePriorityQueue[0])}
+                      className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold"
+                    >
+                      Do it with AI
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Schedule */}
+          <div className="bento-card p-5 sm:p-6">
+            <div className="flex items-center justify-between">
+              <h2 className={cardTitle}>Upcoming</h2>
+              <button type="button" onClick={() => onNavigateTab('calendar')} className={iconBtn} aria-label="Open calendar">
+                <Calendar className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="mt-4 space-y-2.5">
+              {upcomingEvents.length === 0 && <p className={`text-sm ${muted}`}>Nothing scheduled yet.</p>}
+              {upcomingEvents.map((ev, idx) => {
                 const chip = formatDateChip(ev.startAt);
-                const tileTone = DATE_TILE_PALETTE[idx % DATE_TILE_PALETTE.length];
                 return (
                   <button
                     key={ev.id}
                     type="button"
                     onClick={() => onNavigateTab('calendar')}
-                    className="w-full flex items-center gap-3 text-left p-2 -mx-2 rounded-2xl hover:bg-[#FAF5EE] dark:hover:bg-[#2E131E] transition-colors"
+                    className="w-full flex items-center gap-3 p-3 rounded-2xl border border-[#F1F1F5] dark:border-[#3E1A28] hover:bg-[#F7F7FA] dark:hover:bg-white/5 text-left transition-colors"
                   >
-                    <div
-                      className={`w-11 h-11 rounded-2xl flex flex-col items-center justify-center shrink-0 ${tileTone}`}
-                    >
-                      <span className="text-sm font-bold leading-none tabular-nums">{chip.day}</span>
-                      <span className="text-[9px] font-semibold uppercase tracking-wider mt-0.5">
-                        {chip.mon}
+                    <span className={`w-11 h-11 rounded-xl flex flex-col items-center justify-center shrink-0 ${DATE_TILE_PALETTE[idx % DATE_TILE_PALETTE.length]}`}>
+                      <span className="text-sm font-bold leading-none">{chip.day}</span>
+                      <span className="text-[9px] font-bold mt-0.5">{chip.mon}</span>
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold text-[#1F0A12] dark:text-[#F8EFF2] truncate">{ev.title}</span>
+                      <span className={`block text-xs ${muted} truncate`}>
+                        {ev.startAt.slice(11, 16)} · {(ev.clientId && clientMap.get(ev.clientId)) || 'Internal'}
                       </span>
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs sm:text-sm font-semibold text-[#2E0B18] dark:text-[#F8EFF2] truncate">
-                        {ev.title}
-                      </p>
-                      <p className="text-[11px] text-[#7E636C] dark:text-[#C2A4AE] truncate tabular-nums">
-                        {ev.startAt.slice(11, 16) || '10:00'} WAT
-                      </p>
-                    </div>
+                    </span>
+                    <ArrowUpRight className={`w-4 h-4 ${muted}`} />
                   </button>
                 );
-              })
-            )}
+              })}
+            </div>
           </div>
-        </div>
 
-        {/* Team Workload */}
-        <div className="bento-card p-5 space-y-3.5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-[#2E0B18] dark:text-[#F8EFF2]">Team pace</h2>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('analytics')}
-              className="text-xs font-medium text-[#8F2246] dark:text-[#D6B08A] hover:underline"
-            >
-              Details
-            </button>
-          </div>
-          <div className="space-y-3">
-            {(teamWorkload.length > 0
-              ? teamWorkload.slice(0, 3)
-              : [
-                  { userId: '1', name: session?.user.fullName || 'Workspace Lead', totalTasks: 8, completedTasks: 6 },
-                  { userId: '2', name: 'Operations Desk', totalTasks: 6, completedTasks: 4 },
-                  { userId: '3', name: 'Client Advisory', totalTasks: 5, completedTasks: 4 },
-                ]
-            ).map((member, idx) => {
-              const barPct =
-                member.totalTasks > 0
-                  ? Math.max(18, Math.round((member.completedTasks / member.totalTasks) * 100))
-                  : 50;
-              const barColor =
-                idx === 0
-                  ? 'bg-[#1D7A4E]'
-                  : idx === 1
-                  ? 'bg-[#D97706]'
-                  : 'bg-[#6842B5]';
+          {/* Team pace */}
+          {teamWorkload.length > 0 && (
+            <div className="bento-card p-5 sm:p-6">
+              <div className="flex items-center justify-between">
+                <h2 className={cardTitle}>Team pace</h2>
+                <Clock className={`w-4 h-4 ${muted}`} />
+              </div>
+              <div className="mt-4 space-y-3.5">
+                {teamWorkload.slice(0, 4).map((m) => {
+                  const pct = m.totalTasks ? Math.round((m.completedTasks / m.totalTasks) * 100) : 0;
+                  return (
+                    <div key={m.userId} className="flex items-center gap-3">
+                      <span className="w-8 h-8 rounded-full bg-[#F4F0FD] dark:bg-[#24183B] text-[#6842B5] dark:text-[#CBB5F7] text-[11px] font-bold flex items-center justify-center shrink-0">
+                        {initials(m.name)}
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex justify-between text-xs">
+                          <span className="font-semibold text-[#1F0A12] dark:text-[#F8EFF2] truncate">{m.name}</span>
+                          <span className={`tabular-nums ${muted}`}>
+                            {m.completedTasks}/{m.totalTasks}
+                          </span>
+                        </div>
+                        <div className="mt-1 h-1.5 rounded-full bg-[#F1EFF3] dark:bg-[#2C121C] overflow-hidden">
+                          <div className="h-full rounded-full bg-[#A5264F]" style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
-              return (
-                <div key={member.userId} className="flex items-center gap-3">
-                  <img
-                    src={avatars[idx % avatars.length]}
-                    alt={member.name}
-                    className="w-8 h-8 rounded-full object-cover shrink-0 border border-[#E3D6C9] dark:border-[#441D2D]"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between text-xs mb-1">
-                      <span className="font-medium text-[#2E0B18] dark:text-[#F8EFF2] truncate">
-                        {member.name}
-                      </span>
-                      <span className="text-[11px] text-[#7E636C] dark:text-[#C2A4AE] tabular-nums shrink-0 ml-2">
-                        {member.totalTasks}
-                      </span>
-                    </div>
-                    <div className="h-1.5 rounded-full bg-[#EAE0D5] dark:bg-[#391826] overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${barColor}`}
-                        style={{ width: `${barPct}%` }}
-                      />
-                    </div>
-                  </div>
+          {/* Quick message */}
+          {activeChannel && (
+            <div className="bento-card p-5 sm:p-6">
+              <div className="flex items-center justify-between">
+                <h2 className={cardTitle}>Team chat</h2>
+                <button type="button" onClick={() => onNavigateTab('chat')} className={iconBtn} aria-label="Open messages">
+                  <MessageSquare className="w-4 h-4" />
+                </button>
+              </div>
+              {latestMsg && (
+                <div className="mt-4 rounded-2xl bg-[#F7F7FA] dark:bg-white/5 p-3.5">
+                  <p className="text-xs font-semibold text-[#1F0A12] dark:text-[#F8EFF2]">{latestMsg.senderName}</p>
+                  <p className={`mt-1 text-xs ${muted} line-clamp-3`}>{latestMsg.body}</p>
                 </div>
-              );
-            })}
-          </div>
+              )}
+              <form onSubmit={handleQuickChatSend} className="mt-3 flex items-center gap-2">
+                <input
+                  value={chatDraft}
+                  onChange={(e) => setChatDraft(e.target.value)}
+                  placeholder={`Message ${activeChannel.title}`}
+                  className="flex-1 min-w-0 px-4 py-2.5 text-sm rounded-full input-surface"
+                />
+                <button type="submit" className="w-10 h-10 rounded-full btn-burgundy flex items-center justify-center shrink-0" aria-label="Send">
+                  <Send className="w-4 h-4" />
+                </button>
+              </form>
+            </div>
+          )}
         </div>
-
-        {/* Focus Timer */}
-        <div className="section-sage p-4 flex items-center justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#1D7A4E] dark:text-[#7CE0AD]">
-              Focus Timer
-            </p>
-            <p className="text-xl font-bold text-[#143D29] dark:text-[#F0FBF5] tabular-nums tracking-tight mt-0.5">
-              {mins}:{secs}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setTimerRunning((r) => !r)}
-              className="w-9 h-9 rounded-full bg-[#1D7A4E] hover:bg-[#16603D] text-white flex items-center justify-center transition-colors"
-              aria-label={timerRunning ? 'Pause timer' : 'Start timer'}
-            >
-              {timerRunning ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setTimerRunning(false);
-                setSecondsLeft(25 * 60);
-              }}
-              className="w-9 h-9 rounded-full bg-white/80 dark:bg-[#1D3E2D] text-[#1D7A4E] dark:text-[#7CE0AD] flex items-center justify-center transition-colors"
-              aria-label="Reset timer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      </aside>
+      </div>
     </div>
   );
 }

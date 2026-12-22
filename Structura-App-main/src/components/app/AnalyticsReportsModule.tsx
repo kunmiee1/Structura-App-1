@@ -100,7 +100,7 @@ export function AnalyticsReportsModule() {
       {/* Header Row */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#2E0B18] dark:text-[#F8EFF2]">
+          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#1F0A12] dark:text-[#F8EFF2]">
             Financial &amp; Operations Analytics
           </h1>
           <p className="text-sm text-[#70555E] dark:text-[#C6A8B2] mt-0.5">
@@ -112,7 +112,7 @@ export function AnalyticsReportsModule() {
           <button
             type="button"
             onClick={() => void downloadCsv('invoices')}
-            className="px-3.5 py-2 text-xs sm:text-sm font-medium bg-[#FFFDFB] dark:bg-[#230D16] border border-[#E3D6C9] dark:border-[#3E1A28] text-[#2E0B18] dark:text-[#F8EFF2] hover:bg-[#F6EFE7] dark:hover:bg-[#2E121D] rounded-full inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+            className="px-3.5 py-2 text-xs sm:text-sm font-medium bg-[#FFFFFF] dark:bg-[#230D16] border border-[#E8E8EE] dark:border-[#3E1A28] text-[#2E0B18] dark:text-[#F8EFF2] hover:bg-[#F5F5F8] dark:hover:bg-[#2E121D] rounded-full inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
           >
             <Download className="w-3.5 h-3.5 text-[#8F2246] dark:text-[#D6B08A]" />
             <span>Revenue CSV</span>
@@ -120,7 +120,7 @@ export function AnalyticsReportsModule() {
           <button
             type="button"
             onClick={() => void downloadCsv('projects')}
-            className="px-3.5 py-2 text-xs sm:text-sm font-medium bg-[#FFFDFB] dark:bg-[#230D16] border border-[#E3D6C9] dark:border-[#3E1A28] text-[#2E0B18] dark:text-[#F8EFF2] hover:bg-[#F6EFE7] dark:hover:bg-[#2E121D] rounded-full inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+            className="px-3.5 py-2 text-xs sm:text-sm font-medium bg-[#FFFFFF] dark:bg-[#230D16] border border-[#E8E8EE] dark:border-[#3E1A28] text-[#2E0B18] dark:text-[#F8EFF2] hover:bg-[#F5F5F8] dark:hover:bg-[#2E121D] rounded-full inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
           >
             <Download className="w-3.5 h-3.5 text-[#8F2246] dark:text-[#D6B08A]" />
             <span>Projects CSV</span>
@@ -283,7 +283,7 @@ export function AnalyticsReportsModule() {
                           ({v})
                         </span>
                       </div>
-                      <div className="h-3.5 rounded-lg bg-[#F1E9E0] dark:bg-[#2E131E] overflow-hidden">
+                      <div className="h-3.5 rounded-lg bg-[#F5F6F8] dark:bg-[#2E131E] overflow-hidden">
                         <div
                           className="h-full rounded-lg bg-[#C99C71] dark:bg-[#D6B08A] transition-all"
                           style={{ width: `${pct}%` }}
@@ -323,7 +323,7 @@ export function AnalyticsReportsModule() {
                           {m.completedTasks}/{m.totalTasks} ({pct}%)
                         </span>
                       </div>
-                      <div className="h-2.5 rounded-full bg-[#F1E9E0] dark:bg-[#2E131E] overflow-hidden">
+                      <div className="h-2.5 rounded-full bg-[#F5F6F8] dark:bg-[#2E131E] overflow-hidden">
                         <div className={`h-full rounded-full ${fill}`} style={{ width: `${Math.max(8, pct)}%` }} />
                       </div>
                     </div>
@@ -394,13 +394,13 @@ export function AnalyticsReportsModule() {
                 </span>
               </div>
 
-              <span className="absolute -top-1 left-2 px-2.5 py-1 rounded-full bg-[#FFFDFB] dark:bg-[#321420] border border-[#E6D9CC] dark:border-[#4C2032] text-[11px] font-semibold text-[#2E0B18] dark:text-[#F8EFF2] shadow-[0_4px_12px_rgba(46,11,24,0.08)] tabular-nums">
+              <span className="absolute -top-1 left-2 px-2.5 py-1 rounded-full bg-[#FFFFFF] dark:bg-[#321420] border border-[#E8E8EE] dark:border-[#4C2032] text-[11px] font-semibold text-[#2E0B18] dark:text-[#F8EFF2] shadow-[0_4px_12px_rgba(46,11,24,0.08)] tabular-nums">
                 {Math.max(10, Math.round((segPending / donutCirc) * 100))}%
               </span>
-              <span className="absolute top-3 right-0 px-2.5 py-1 rounded-full bg-[#FFFDFB] dark:bg-[#321420] border border-[#E6D9CC] dark:border-[#4C2032] text-[11px] font-semibold text-[#2E0B18] dark:text-[#F8EFF2] shadow-[0_4px_12px_rgba(46,11,24,0.08)] tabular-nums">
+              <span className="absolute top-3 right-0 px-2.5 py-1 rounded-full bg-[#FFFFFF] dark:bg-[#321420] border border-[#E8E8EE] dark:border-[#4C2032] text-[11px] font-semibold text-[#2E0B18] dark:text-[#F8EFF2] shadow-[0_4px_12px_rgba(46,11,24,0.08)] tabular-nums">
                 {Math.max(15, Math.round((segInvoiced / donutCirc) * 100))}%
               </span>
-              <span className="absolute bottom-1 left-5 px-2.5 py-1 rounded-full bg-[#FFFDFB] dark:bg-[#321420] border border-[#E6D9CC] dark:border-[#4C2032] text-[11px] font-semibold text-[#2E0B18] dark:text-[#F8EFF2] shadow-[0_4px_12px_rgba(46,11,24,0.08)] tabular-nums">
+              <span className="absolute bottom-1 left-5 px-2.5 py-1 rounded-full bg-[#FFFFFF] dark:bg-[#321420] border border-[#E8E8EE] dark:border-[#4C2032] text-[11px] font-semibold text-[#2E0B18] dark:text-[#F8EFF2] shadow-[0_4px_12px_rgba(46,11,24,0.08)] tabular-nums">
                 {collectionPct}%
               </span>
             </div>
@@ -409,7 +409,7 @@ export function AnalyticsReportsModule() {
               {data.overview.activeClients} of {data.overview.totalClients} active retainers contributing to current NGN collections.
             </p>
 
-            <div className="w-full grid grid-cols-3 gap-2 mt-5 pt-4 border-t border-[#ECE1D6] dark:border-[#3A1826] text-[11px]">
+            <div className="w-full grid grid-cols-3 gap-2 mt-5 pt-4 border-t border-[#EFEFF3] dark:border-[#3A1826] text-[11px]">
               <div className="flex items-center justify-center gap-1.5 text-[#5C3B45] dark:text-[#E5D3D9]">
                 <span className="w-2.5 h-2.5 rounded-[3px] bg-[#7A1D3D]" />
                 <span>Collected</span>
@@ -438,7 +438,7 @@ export function AnalyticsReportsModule() {
                       {v}
                     </span>
                   </div>
-                  <div className="h-2 rounded-full bg-[#F1E9E0] dark:bg-[#2E131E] overflow-hidden">
+                  <div className="h-2 rounded-full bg-[#F5F6F8] dark:bg-[#2E131E] overflow-hidden">
                     <div
                       className="h-full rounded-full bg-[#B58453]"
                       style={{ width: `${Math.max(10, Math.round((v / maxTaskPriority) * 100))}%` }}
@@ -451,7 +451,7 @@ export function AnalyticsReportsModule() {
 
           {/* Warm Champagne-Cream Export Card */}
           <div className="rounded-2xl p-5 bg-gradient-to-br from-[#FAF2E6] via-[#F6EBDC] to-[#EFE1CE] dark:from-[#2C1814] dark:to-[#241016] border border-[#E7D6C2] dark:border-[#492822] space-y-3">
-            <div className="w-9 h-9 rounded-xl bg-[#FFFDFB] dark:bg-[#3A201A] text-[#8C5E30] dark:text-[#D6B08A] flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl bg-[#FFFFFF] dark:bg-[#3A201A] text-[#8C5E30] dark:text-[#D6B08A] flex items-center justify-center">
               <FileSpreadsheet className="w-4 h-4" />
             </div>
             <div>

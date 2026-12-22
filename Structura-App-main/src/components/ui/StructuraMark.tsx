@@ -13,7 +13,7 @@ const PASTEL_TAB_CLASSES: Record<PastelTone, string> = {
   lavender:
     'bg-[#F4F0FD] text-[#5B3CA6] border-[#DFD5F6] dark:bg-[#271B42] dark:text-[#D9CCFA] dark:border-[#463175] shadow-xs',
   sage: 'bg-[#EEF8F2] text-[#1D6B44] border-[#CFE8D9] dark:bg-[#163022] dark:text-[#9BE2BC] dark:border-[#29553E] shadow-xs',
-  sky: 'bg-[#FFFDFB] text-[#3B0E1F] border-[#E2D5C8] dark:bg-[#2D111C] dark:text-[#F8EFF2] dark:border-[#4C1E30] shadow-xs',
+  sky: 'bg-[#FFFFFF] text-[#3B0E1F] border-[#E8E8EE] dark:bg-[#2D111C] dark:text-[#F8EFF2] dark:border-[#4C1E30] shadow-xs',
   burgundy: 'nav-pill-active border-transparent',
 };
 
@@ -23,7 +23,7 @@ const PASTEL_ICON_BADGE: Record<Exclude<PastelTone, 'burgundy'>, string> = {
   lavender:
     'bg-[#EAE2FB] text-[#6D28D9] border-[#D5C6F5] dark:bg-[#2C1D4A] dark:text-[#D7C4FA] dark:border-[#4B337A]',
   sage: 'bg-[#DCF3E6] text-[#15803D] border-[#BBE5CD] dark:bg-[#173626] dark:text-[#92E3B5] dark:border-[#295B41]',
-  sky: 'bg-[#F6EFE7] text-[#6F1634] border-[#E5D7C8] dark:bg-[#311A23] dark:text-[#E8D0BA] dark:border-[#4F2A38]',
+  sky: 'bg-[#F5F5F8] text-[#6F1634] border-[#E8E8EE] dark:bg-[#311A23] dark:text-[#E8D0BA] dark:border-[#4F2A38]',
 };
 
 const KPI_SURFACE_CLASS: Record<Exclude<PastelTone, 'burgundy'>, string> = {
@@ -119,7 +119,7 @@ export function ThemeTogglePill() {
   const { theme, setTheme } = useTheme();
   return (
     <div
-      className="inline-flex items-center p-0.5 sm:p-1 rounded-full bg-[#EBE1D6] dark:bg-[#2B111B] border border-[#DFD1C4] dark:border-[#461D2E] shrink-0"
+      className="inline-flex items-center p-0.5 sm:p-1 rounded-full bg-[#EFEFF3] dark:bg-[#2B111B] border border-[#DEDEE6] dark:border-[#461D2E] shrink-0"
       role="group"
       aria-label="Theme mode switcher"
     >
@@ -130,7 +130,7 @@ export function ThemeTogglePill() {
         aria-label="Switch to light mode"
         className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center transition-all ${
           theme === 'light'
-            ? 'bg-[#FFFDFB] text-[#3B0E1F] shadow-sm'
+            ? 'bg-[#FFFFFF] text-[#3B0E1F] shadow-sm'
             : 'text-[#70555E] dark:text-[#C6A8B2] hover:text-[#2E0B18] dark:hover:text-white'
         }`}
       >

@@ -335,7 +335,7 @@ export function BillingModule() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <h1 className="text-2xl sm:text-3xl font-semibold text-[#2E0B18] dark:text-[#F8EFF2]">
+        <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#1F0A12] dark:text-[#F8EFF2]">
           Invoices &amp; Billing
         </h1>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -371,7 +371,7 @@ export function BillingModule() {
       {/* TAB 1: INVOICES (Clean list — click any invoice to open live preview & PNG/PDF export drawer) */}
       {tab === 'invoices' && (
         <div className="bento-card overflow-hidden">
-          <div className="px-6 py-4 border-b border-[#E6D9CC] dark:border-[#3E1A28] flex items-center justify-between gap-3">
+          <div className="px-6 py-4 border-b border-[#E8E8EE] dark:border-[#3E1A28] flex items-center justify-between gap-3">
             <h2 className="text-base font-semibold">All Invoices</h2>
             <span className="text-xs text-[#70555E] dark:text-[#C2A4AE]">
               Click any invoice to customize &amp; download PNG or PDF
@@ -388,7 +388,7 @@ export function BillingModule() {
                   <th className="py-3.5 px-6 font-semibold text-right">Amount</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#ECE1D6] dark:divide-[#3B1826]">
+              <tbody className="divide-y divide-[#EFEFF3] dark:divide-[#3B1826]">
                 {invoices.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="py-12 text-center text-sm text-[#70555E] dark:text-[#C2A4AE]">
@@ -400,7 +400,7 @@ export function BillingModule() {
                     <tr
                       key={inv.id}
                       onClick={() => handleOpenInvoice(inv)}
-                      className="cursor-pointer hover:bg-[#FAF5EE] dark:hover:bg-[#2C101B] transition-colors"
+                      className="cursor-pointer hover:bg-[#F7F7FA] dark:hover:bg-[#2C101B] transition-colors"
                     >
                       <td className="py-4 px-6 font-semibold text-[#6F1634] dark:text-[#E6C5A3] whitespace-nowrap">
                         {inv.invoiceNumber}
@@ -452,7 +452,7 @@ export function BillingModule() {
               </div>
             </div>
 
-            <div className="p-5 rounded-2xl bg-[#FFFDFB] dark:bg-[#221438] border border-dashed border-[#CDBDF2] dark:border-[#49327A] flex flex-col items-center justify-center gap-3 text-center">
+            <div className="p-5 rounded-2xl bg-[#FFFFFF] dark:bg-[#221438] border border-dashed border-[#CDBDF2] dark:border-[#49327A] flex flex-col items-center justify-center gap-3 text-center">
               {profileForm.logoUrl ? (
                 <img
                   src={profileForm.logoUrl}
@@ -629,7 +629,7 @@ export function BillingModule() {
                 Renews {subscription?.currentPeriodEnd || 'Monthly'} · Payments by Nomba
               </p>
             </div>
-            <div className="inline-flex items-center p-1 rounded-full bg-[#FFFDFB] dark:bg-[#230D16] border border-[#E3D6C9] dark:border-[#421C2B] self-start">
+            <div className="inline-flex items-center p-1 rounded-full bg-[#FFFFFF] dark:bg-[#230D16] border border-[#E8E8EE] dark:border-[#421C2B] self-start">
               {(['monthly', 'annual'] as const).map((c) => (
                 <button
                   key={c}
@@ -717,7 +717,7 @@ export function BillingModule() {
                         isCurrent && subscription?.billingCycle === billingCycle
                           ? 'bg-white/20 text-white cursor-default'
                           : isCurrent
-                          ? 'bg-[#FFFDFB] text-[#2E0B18]'
+                          ? 'bg-[#FFFFFF] text-[#2E0B18]'
                           : 'btn-burgundy'
                       }`}
                     >
@@ -733,7 +733,7 @@ export function BillingModule() {
 
           {/* Payment Transactions Table */}
           <div className="bento-card overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#E6D9CC] dark:border-[#3E1A28] flex items-center justify-between">
+            <div className="px-6 py-4 border-b border-[#E8E8EE] dark:border-[#3E1A28] flex items-center justify-between">
               <h3 className="text-base font-semibold">Payment History</h3>
               <span className="text-xs text-[#70555E] dark:text-[#C2A4AE]">
                 {transactions.length} records
@@ -750,7 +750,7 @@ export function BillingModule() {
                     <th className="py-3 px-6 font-semibold text-right">Amount</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#ECE1D6] dark:divide-[#3B1826]">
+                <tbody className="divide-y divide-[#EFEFF3] dark:divide-[#3B1826]">
                   {transactions.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="py-8 text-center text-xs text-[#70555E] dark:text-[#C2A4AE]">
@@ -871,7 +871,7 @@ export function BillingModule() {
                 <span className="text-xs font-semibold uppercase tracking-wider text-[#70555E] dark:text-[#C2A4AE]">
                   Style &amp; Export Options
                 </span>
-                <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#FFFDFB] dark:bg-[#230D16] border border-[#E3D6C9] dark:border-[#421C2B]">
+                <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#FFFFFF] dark:bg-[#230D16] border border-[#E8E8EE] dark:border-[#421C2B]">
                   {(['executive', 'modern', 'classic'] as const).map((tpl) => (
                     <button
                       key={tpl}
@@ -914,7 +914,7 @@ export function BillingModule() {
             </div>
 
             {/* Live Clean Invoice Preview Card */}
-            <div className="rounded-2xl bg-white text-[#1F0F16] border border-[#E3D6C9] shadow-sm overflow-hidden">
+            <div className="rounded-2xl bg-white text-[#1F0F16] border border-[#E8E8EE] shadow-sm overflow-hidden">
               {/* Header */}
               <div
                 className="p-6 flex items-start justify-between gap-4"
@@ -963,7 +963,7 @@ export function BillingModule() {
                     {inspectedClient?.name && <p className="text-[#5F4B53]">{inspectedClient.name}</p>}
                     {inspectedClient?.email && <p className="text-[#5F4B53]">{inspectedClient.email}</p>}
                   </div>
-                  <div className="p-3 rounded-xl bg-[#FAF6F1] border border-[#EDE3D8] space-y-1">
+                  <div className="p-3 rounded-xl bg-[#FAF6F1] border border-[#EDEDF2] space-y-1">
                     <div className="flex justify-between">
                       <span className="text-[#755B64]">Issued</span>
                       <span className="font-semibold tabular-nums">{inspectedInvoice.issueDate}</span>
@@ -982,7 +982,7 @@ export function BillingModule() {
                 </div>
 
                 {/* Items */}
-                <div className="rounded-xl border border-[#EDE3D8] overflow-hidden">
+                <div className="rounded-xl border border-[#EDEDF2] overflow-hidden">
                   <table className="w-full text-xs">
                     <thead className="bg-[#FAF6F1] text-[#6A535C] text-left">
                       <tr>

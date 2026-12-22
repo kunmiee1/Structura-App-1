@@ -80,7 +80,7 @@ export function NombaCheckoutModal({
         if (e.target === e.currentTarget && !redirecting) onClose();
       }}
     >
-      <div className="w-full max-w-md rounded-3xl overflow-hidden bg-[#FFFDFB] dark:bg-[#220B15] border border-[#E3D6C9] dark:border-[#441C2D] shadow-2xl text-[#2E0B18] dark:text-[#F8EFF2]">
+      <div className="w-full max-w-md rounded-3xl overflow-hidden bg-[#FFFFFF] dark:bg-[#220B15] border border-[#E8E8EE] dark:border-[#441C2D] shadow-2xl text-[#2E0B18] dark:text-[#F8EFF2]">
         <div className="px-6 py-4 bg-[#2A0815] text-white flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center shrink-0">
@@ -102,7 +102,7 @@ export function NombaCheckoutModal({
           </button>
         </div>
 
-        <div className="px-6 py-4 bg-[#F6EFE7] dark:bg-[#2B101B] border-b border-[#E3D6C9] dark:border-[#421B2B] flex items-center justify-between gap-3">
+        <div className="px-6 py-4 bg-[#F5F5F8] dark:bg-[#2B101B] border-b border-[#E8E8EE] dark:border-[#421B2B] flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-sm font-semibold truncate">{target.title}</p>
             {target.subtitle && (
@@ -212,8 +212,8 @@ export function NombaPaymentReturn() {
 
   return (
     <div className="fixed inset-0 z-[90] flex items-center justify-center bg-[#180710]/65 backdrop-blur-[3px] p-4" role="dialog" aria-modal="true">
-      <div className="w-full max-w-sm rounded-3xl bg-[#FFFDFB] dark:bg-[#220B15] border border-[#E3D6C9] dark:border-[#441C2D] shadow-2xl p-6 text-center space-y-4 text-[#2E0B18] dark:text-[#F8EFF2]">
-        <div className="w-14 h-14 mx-auto rounded-2xl flex items-center justify-center bg-[#F6EFE7] dark:bg-[#2B101B]">
+      <div className="w-full max-w-sm rounded-3xl bg-[#FFFFFF] dark:bg-[#220B15] border border-[#E8E8EE] dark:border-[#441C2D] shadow-2xl p-6 text-center space-y-4 text-[#2E0B18] dark:text-[#F8EFF2]">
+        <div className="w-14 h-14 mx-auto rounded-2xl flex items-center justify-center bg-[#F5F5F8] dark:bg-[#2B101B]">
           {state.status === 'checking' && <Loader2 className="w-7 h-7 animate-spin text-[#A5264F]" />}
           {state.status === 'paid' && <CheckCircle2 className="w-7 h-7 text-[#15803D]" />}
           {(state.status === 'failed' || state.status === 'pending') && (

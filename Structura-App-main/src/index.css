@@ -223,24 +223,24 @@
    WARM CREAM & PURPLE WORKSPACE ENVIRONMENT (StructuraHQ Dashboard Shell)
    ============================================================================ */
 .workspace-surface {
-  --canvas-bg: #F1E9E0;
-  --mist-bg: #EBE1D6;
-  --sidebar-bg: #6F1634;
-  --header-bg: rgba(244, 237, 229, 0.92);
-  --card-bg: #FFFDFB;
-  --soft-bg: #F6EFE7;
-  --blush-bg: #F7EBEE;
-  --table-head-bg: #FAF5EF;
-  --border-hairline: #E3D6C9;
-  --border-subtle: #ECE1D6;
-  --text-ink: #2E0B18;
-  --text-muted: #70555E;
-  --tick-empty: #EADFD4;
-  --hatch-stroke: rgba(143, 34, 70, 0.12);
-  --hatch-bg: #F6EFE8;
-  --tab-track-bg: #EAE0D5;
-  --drawer-bg: #FFFDFB;
-  --drawer-head-bg: linear-gradient(135deg, #FFFDFB 0%, #F7EFE6 100%);
+  --canvas-bg: #F5F6F8;
+  --mist-bg: #EFF0F3;
+  --sidebar-bg: #FFFFFF;
+  --header-bg: rgba(245, 246, 248, 0.86);
+  --card-bg: #FFFFFF;
+  --soft-bg: #F7F7FA;
+  --blush-bg: #FBF2F5;
+  --table-head-bg: #F9F9FB;
+  --border-hairline: #ECECF1;
+  --border-subtle: #F1F1F5;
+  --text-ink: #1F0A12;
+  --text-muted: #6B6470;
+  --tick-empty: #ECECF1;
+  --hatch-stroke: rgba(143, 34, 70, 0.10);
+  --hatch-bg: #F6F6F9;
+  --tab-track-bg: #EFEFF3;
+  --drawer-bg: #FFFFFF;
+  --drawer-head-bg: linear-gradient(135deg, #FFFFFF 0%, #F7F7FA 100%);
   background-color: var(--canvas-bg);
   color: var(--text-ink);
 }
@@ -248,7 +248,7 @@
 .dark .workspace-surface {
   --canvas-bg: #15070C;
   --mist-bg: #1B0910;
-  --sidebar-bg: #6F1634;
+  --sidebar-bg: #1B0A11;
   --header-bg: rgba(27, 9, 16, 0.90);
   --card-bg: #230D16;
   --soft-bg: #2C121C;
@@ -269,8 +269,42 @@
 }
 
 .workspace-surface .bento-card {
-  box-shadow: 0 2px 14px -6px rgba(46, 11, 24, 0.06);
+  border-radius: 1.5rem;
+  border-color: #EEEEF2;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 12px 32px -18px rgba(16, 24, 40, 0.12);
 }
+
+.dark .workspace-surface .bento-card {
+  border-color: var(--border-hairline);
+}
+
+.workspace-surface .bento-soft {
+  border-radius: 1.1rem;
+}
+
+/* Light sidebar: ink text, soft hover */
+.workspace-surface .sidebar-surface {
+  color: var(--text-ink);
+}
+.sidebar-link {
+  color: #5E5862;
+}
+.sidebar-link:hover {
+  background-color: #F4F4F7;
+  color: #1F0A12;
+}
+.dark .sidebar-link {
+  color: #C6A8B2;
+}
+.dark .sidebar-link:hover {
+  background-color: rgba(255, 255, 255, 0.05);
+  color: #FFFFFF;
+}
+.sidebar-ink { color: #1F0A12; }
+.sidebar-muted { color: #8A838F; }
+.dark .sidebar-ink { color: #F8EFF2; }
+.dark .sidebar-muted { color: #B0939D; }
+
 
 .dark .workspace-surface .bento-card {
   box-shadow: 0 10px 28px -12px rgba(0, 0, 0, 0.55);
@@ -355,8 +389,8 @@
 }
 
 .section-cream {
-  background-color: #FAF5EE;
-  border: 1px solid #E7DACA;
+  background-color: #F7F7FA;
+  border: 1px solid #ECECF1;
   border-radius: 1.25rem;
 }
 
@@ -393,8 +427,8 @@
 }
 
 .workspace-surface .input-surface {
-  background-color: #FFFDFB;
-  border: 1px solid #DFD1C4;
+  background-color: #FFFFFF;
+  border: 1px solid #E4E4EA;
   color: #2E0B18;
 }
 
@@ -565,7 +599,7 @@
 }
 
 .mobile-app-dock {
-  background: rgba(255, 253, 251, 0.92);
+  background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(18px) saturate(140%);
   -webkit-backdrop-filter: blur(18px) saturate(140%);
   box-shadow: 0 -8px 28px -12px rgba(46, 11, 24, 0.16);

@@ -116,6 +116,8 @@ const SUPERADMIN_NAV: {
   { id: 'sa_emails', label: 'Email Center', icon: Send },
 ];
 
+const COMPACT_SIDEBAR_TABS = new Set(['tasks', 'projects', 'crm', 'calendar', 'chat', 'analytics']);
+
 const NAV_GROUPS: { key: NavItem['group']; label: string }[] = [
   { key: 'core', label: 'Workspace' },
   { key: 'operations', label: 'Operations' },
@@ -151,7 +153,8 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
     const param = new URLSearchParams(window.location.search).get('tab');
     return param && NAV_ITEMS.some((i) => i.id === param) ? param : 'overview';
   });
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  // null = automatic (icon rail on wide working pages); true/false = user override for this page
+  const [sidebarOverride, setSidebarCollapsed] = useState<boolean | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [showNotifs, setShowNotifs] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
@@ -230,6 +233,12 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
       .then((d) => setWorkspaceTasks(d.tasks))
       .catch(() => setWorkspaceTasks([]));
   }, [session?.activeWorkspace.id, shellMode, workspaceRefreshTick]);
+
+  const sidebarCollapsed =
+    sidebarOverride ?? (shellMode === 'workspace' && COMPACT_SIDEBAR_TABS.has(activeTab));
+  useEffect(() => {
+    setSidebarCollapsed(null);
+  }, [activeTab, saTab, shellMode]);
 
   const isClient = session?.activeMembership.roleKey === 'client';
   const visibleNav = NAV_ITEMS.filter((item) => !(isClient && item.internalOnly));
@@ -326,10 +335,10 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
           <img
             src={customLogo}
             alt={session.activeWorkspace.name}
-            className="w-8 h-8 rounded-xl object-contain bg-white border border-[#E3D6C9] p-0.5 shrink-0"
+            className="w-8 h-8 rounded-xl object-contain bg-white border border-[#E8E8EE] p-0.5 shrink-0"
           />
           {!compact && (
-            <span className="font-display text-sm font-bold text-white truncate">
+            <span className="font-display text-sm font-bold sidebar-ink truncate">
               {session.activeWorkspace.name}
             </span>
           )}
@@ -337,21 +346,21 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
       );
     }
     return compact ? (
-      <StructuraMark className="w-7 h-7" tone="light" />
+      <StructuraMark className="w-7 h-7" tone="auto" />
     ) : (
-      <StructuraWordmark tone="light" heightClass="h-5" />
+      <StructuraWordmark tone="auto" heightClass="h-5" />
     );
   };
 
   return (
-    <div className="min-h-screen flex overflow-x-hidden workspace-surface bg-[#F1E9E0] dark:bg-[#15070C] text-[#2E0B18] dark:text-[#F8EFF2]">
+    <div className="min-h-screen flex overflow-x-hidden workspace-surface bg-[#F5F6F8] dark:bg-[#15070C] text-[#2E0B18] dark:text-[#F8EFF2]">
       {/* Persistent Desktop Sidebar */}
       <aside
-        className={`hidden lg:flex ${desktopWidthClass} lg:flex-col lg:fixed lg:inset-y-0 sidebar-surface border-r border-[#E3D6C9] dark:border-[#3A1826] transition-[width] duration-200 z-30`}
+        className={`hidden lg:flex ${desktopWidthClass} lg:flex-col lg:fixed lg:inset-y-0 sidebar-surface border-r border-[#E8E8EE] dark:border-[#3A1826] transition-[width] duration-200 z-30`}
       >
         {/* Brand Header */}
         <div
-          className={`h-16 flex items-center border-b border-[#E3D6C9] dark:border-[#3A1826] shrink-0 ${
+          className={`h-16 flex items-center border-b border-[#E8E8EE] dark:border-[#3A1826] shrink-0 ${
             sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-5'
           }`}
         >
@@ -367,7 +376,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
             <button
               type="button"
               onClick={() => setSidebarCollapsed(true)}
-              className="p-1.5 rounded-lg text-white/75 hover:text-white hover:bg-white/10 transition-colors shrink-0"
+              className="p-1.5 rounded-lg sidebar-muted hover:bg-[#F4F4F7] dark:hover:bg-white/5 transition-colors shrink-0"
               title="Collapse sidebar"
               aria-label="Collapse sidebar"
             >
@@ -378,7 +387,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
 
         {/* Workspace Switcher Block */}
         <div
-          className={`border-b border-[#E3D6C9] dark:border-[#3A1826] shrink-0 ${
+          className={`border-b border-[#E8E8EE] dark:border-[#3A1826] shrink-0 ${
             sidebarCollapsed ? 'p-3' : 'px-4 py-3.5'
           }`}
         >
@@ -399,7 +408,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
               <button
                 type="button"
                 onClick={() => setSidebarCollapsed(false)}
-                className="p-1.5 rounded-lg text-white/75 hover:text-white transition-colors"
+                className="p-1.5 rounded-lg sidebar-muted hover:text-[#1F0A12] dark:hover:text-white transition-colors"
                 aria-label="Expand sidebar"
               >
                 <PanelLeftOpen className="w-4 h-4" />
@@ -412,10 +421,10 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
                   <ShieldCheck className="w-4 h-4" />
                 </span>
                 <div className="min-w-0">
-                  <p className="font-display text-sm font-semibold text-white truncate">
+                  <p className="font-display text-sm font-semibold sidebar-ink truncate">
                     StructuraHQ
                   </p>
-                  <p className="text-xs text-white/70">SuperAdmin</p>
+                  <p className="text-xs sidebar-muted">SuperAdmin</p>
                 </div>
               </div>
               <button
@@ -424,7 +433,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
                   setShellMode('workspace');
                   navigateToTab('overview', 'workspace');
                 }}
-                className="w-full py-2 px-3 text-xs font-semibold bg-[#FFFDFB] hover:bg-[#F7F0E8] dark:bg-[#2D121D] dark:hover:bg-[#351623] text-[#2E0B18] dark:text-[#F8EFF2] border border-[#E3D6C9] dark:border-[#441D2D] rounded-xl transition-colors text-center"
+                className="w-full py-2 px-3 text-xs font-semibold bg-[#FFFFFF] hover:bg-[#F5F5F8] dark:bg-[#2D121D] dark:hover:bg-[#351623] text-[#2E0B18] dark:text-[#F8EFF2] border border-[#E8E8EE] dark:border-[#441D2D] rounded-xl transition-colors text-center"
               >
                 Inspect Workspace →
               </button>
@@ -433,7 +442,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                  <span className="w-9 h-9 rounded-xl bg-[#FFFDFB] dark:bg-[#2B101B] border border-[#E3D6C9] dark:border-[#441D2D] text-[#6F1634] dark:text-[#E6C5A3] flex items-center justify-center shrink-0">
+                  <span className="w-9 h-9 rounded-xl bg-[#FFFFFF] dark:bg-[#2B101B] border border-[#E8E8EE] dark:border-[#441D2D] text-[#6F1634] dark:text-[#E6C5A3] flex items-center justify-center shrink-0">
                     <Building2 className="w-4 h-4" />
                   </span>
                   <div className="relative flex-1 min-w-0">
@@ -444,16 +453,16 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
                         void switchWorkspace(e.target.value);
                         navigateToTab('overview');
                       }}
-                      className="w-full pr-5 text-sm font-display font-semibold text-white bg-transparent appearance-none truncate focus:outline-none cursor-pointer"
+                      className="w-full pr-5 text-sm font-display font-semibold sidebar-ink bg-transparent appearance-none truncate focus:outline-none cursor-pointer"
                     >
                       {session.workspaces.map((ws) => (
-                        <option key={ws.id} value={ws.id} className="text-[#2E0B18] bg-[#FFFDFB]">
+                        <option key={ws.id} value={ws.id} className="text-[#2E0B18] bg-[#FFFFFF]">
                           {ws.name}
                         </option>
                       ))}
                     </select>
-                    <ChevronDown className="w-3.5 h-3.5 text-white/70 absolute right-0 top-1 pointer-events-none" />
-                    <p className="text-[11px] text-white/70 truncate">
+                    <ChevronDown className="w-3.5 h-3.5 sidebar-muted absolute right-0 top-1 pointer-events-none" />
+                    <p className="text-[11px] sidebar-muted truncate">
                       {session.activePlan?.name || 'Standard'} Plan
                     </p>
                   </div>
@@ -462,7 +471,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
                   <button
                     type="button"
                     onClick={() => setShowNewWs(true)}
-                    className="p-1.5 rounded-xl bg-[#FFFDFB] dark:bg-[#2D121D] border border-[#E3D6C9] dark:border-[#441D2D] hover:border-[#8F2246] text-[#2E0B18] dark:text-[#F8EFF2] shrink-0 transition-colors"
+                    className="p-1.5 rounded-xl bg-[#FFFFFF] dark:bg-[#2D121D] border border-[#E8E8EE] dark:border-[#441D2D] hover:border-[#8F2246] text-[#2E0B18] dark:text-[#F8EFF2] shrink-0 transition-colors"
                     title="Create new workspace"
                     aria-label="Create new workspace"
                   >
@@ -518,7 +527,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
           {shellMode === 'superadmin' ? (
             <div>
               {!sidebarCollapsed && (
-                <p className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-white/65">
+                <p className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider sidebar-muted">
                   Platform
                 </p>
               )}
@@ -533,12 +542,14 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
                       aria-current={active ? 'page' : undefined}
                       onClick={() => navigateToSuperadminTab(item.id)}
                       title={item.label}
-                      className={`w-full flex items-center ${
-                        sidebarCollapsed ? 'justify-center px-2' : 'gap-3 px-3.5'
-                      } py-2.5 text-sm font-medium rounded-xl transition-all whitespace-nowrap ${
+                      className={`flex items-center ${
+                        sidebarCollapsed
+                          ? 'w-11 h-11 mx-auto justify-center rounded-full'
+                          : 'w-full gap-3 px-3.5 py-2.5 rounded-xl'
+                      } text-sm font-medium transition-all whitespace-nowrap ${
                         active
                           ? 'nav-pill-active'
-                          : 'text-white/85 hover:bg-white/10 hover:text-white'
+                          : 'sidebar-link'
                       }`}
                     >
                       <Icon className="w-[18px] h-[18px] shrink-0" />
@@ -556,7 +567,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
                 return (
                   <div key={grp.key}>
                     {!sidebarCollapsed && (
-                      <p className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/65">
+                      <p className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider sidebar-muted">
                         {grp.label}
                       </p>
                     )}
@@ -572,12 +583,14 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
                             aria-current={active ? 'page' : undefined}
                             onClick={() => navigateToTab(item.id)}
                             title={item.label}
-                            className={`w-full flex items-center ${
-                              sidebarCollapsed ? 'justify-center px-2' : 'justify-between gap-2 px-3.5'
-                            } py-2.5 text-sm font-medium rounded-xl transition-all whitespace-nowrap ${
+                            className={`flex items-center ${
+                              sidebarCollapsed
+                                ? 'w-11 h-11 mx-auto justify-center rounded-full'
+                                : 'w-full justify-between gap-2 px-3.5 py-2.5 rounded-xl'
+                            } text-sm font-medium transition-all whitespace-nowrap ${
                               active
                                 ? 'nav-pill-active'
-                                : 'text-white/85 hover:bg-white/10 hover:text-white'
+                                : 'sidebar-link'
                             }`}
                           >
                             <span className="inline-flex items-center gap-3 min-w-0">
@@ -587,7 +600,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
                             {!sidebarCollapsed && locked && (
                               <Lock
                                 className={`w-3.5 h-3.5 shrink-0 ${
-                                  active ? 'text-white/80' : 'text-white/65'
+                                  active ? 'sidebar-muted' : 'sidebar-muted'
                                 }`}
                               />
                             )}
@@ -641,7 +654,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
 
         {/* User Footer */}
         <div
-          className={`p-3.5 border-t border-[#E3D6C9] dark:border-[#3A1826] flex items-center ${
+          className={`p-3.5 border-t border-[#E8E8EE] dark:border-[#3A1826] flex items-center ${
             sidebarCollapsed ? 'flex-col gap-2' : 'justify-between gap-2'
           } shrink-0`}
         >
@@ -650,14 +663,14 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
               src={session.user.avatarUrl}
               alt={session.user.fullName}
               referrerPolicy="no-referrer"
-              className="w-9 h-9 rounded-full object-cover border border-[#E3D6C9] dark:border-[#441D2D] shrink-0"
+              className="w-9 h-9 rounded-full object-cover border border-[#E8E8EE] dark:border-[#441D2D] shrink-0"
             />
             {!sidebarCollapsed && (
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-white truncate">
+                <p className="text-sm font-semibold sidebar-ink truncate">
                   {session.user.fullName}
                 </p>
-                <p className="text-xs text-white/70 truncate">
+                <p className="text-xs sidebar-muted truncate">
                   {session.user.jobTitle || session.activeMembership.roleKey}
                 </p>
               </div>
@@ -666,7 +679,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
           <button
             type="button"
             onClick={handleLogout}
-            className="p-2 text-white/75 hover:text-white hover:bg-white/10 rounded-xl transition-colors"
+            className="p-2 sidebar-muted hover:bg-[#F4F4F7] dark:hover:bg-white/5 rounded-xl transition-colors"
             title="Sign out"
             aria-label="Sign out"
           >
@@ -678,7 +691,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
       {/* Main Workspace Viewport */}
       <div className={`flex-1 ${desktopOffsetClass} flex flex-col min-w-0 transition-[padding] duration-200`}>
         {/* Sticky Top Bar */}
-        <header className="sticky top-0 z-20 pt-safe header-surface backdrop-blur-md border-b border-[#E3D6C9] dark:border-[#3A1826]">
+        <header className="sticky top-0 z-20 pt-safe header-surface backdrop-blur-md border-b border-[#E8E8EE] dark:border-[#3A1826]">
           <div className="h-14 sm:h-16 px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-4">
             {/* Left: Mobile Brand / Desktop Breadcrumb */}
             <div className="flex items-center gap-2.5 min-w-0">
@@ -692,7 +705,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
                   <img
                     src={customLogo}
                     alt={session.activeWorkspace.name}
-                    className="w-8 h-8 rounded-xl object-contain bg-white border border-[#E3D6C9] p-0.5 shrink-0"
+                    className="w-8 h-8 rounded-xl object-contain bg-white border border-[#E8E8EE] p-0.5 shrink-0"
                   />
                 ) : (
                   <StructuraMark className="w-7 h-7" tone="auto" />
@@ -724,13 +737,13 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
             <button
               type="button"
               onClick={() => setShowSearch(true)}
-              className="hidden md:flex flex-1 min-w-0 max-w-sm px-4 py-2 text-sm text-[#70555E] dark:text-[#C2A4AE] bg-[#FFFDFB] dark:bg-[#230D16] hover:bg-[#FAF4ED] dark:hover:bg-[#2E131E] border border-[#E3D6C9] dark:border-[#441D2D] rounded-full items-center justify-between gap-2 transition-colors"
+              className="hidden md:flex flex-1 min-w-0 max-w-sm px-4 py-2 text-sm text-[#70555E] dark:text-[#C2A4AE] bg-[#FFFFFF] dark:bg-[#230D16] hover:bg-[#FAF4ED] dark:hover:bg-[#2E131E] border border-[#E8E8EE] dark:border-[#441D2D] rounded-full items-center justify-between gap-2 transition-colors"
             >
               <span className="inline-flex items-center gap-2 truncate">
                 <Search className="w-4 h-4 text-[#8F747D] dark:text-[#A68691] shrink-0" />
                 <span className="truncate">Search workspace...</span>
               </span>
-              <span className="text-[11px] font-medium text-[#70555E] dark:text-[#C2A4AE] bg-[#F2E9E0] dark:bg-[#351623] px-2 py-0.5 rounded-md border border-[#E3D6C9] dark:border-[#4B2031] shrink-0">
+              <span className="text-[11px] font-medium text-[#70555E] dark:text-[#C2A4AE] bg-[#F0F0F4] dark:bg-[#351623] px-2 py-0.5 rounded-md border border-[#E8E8EE] dark:border-[#4B2031] shrink-0">
                 ⌘K
               </span>
             </button>
@@ -740,7 +753,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
               <button
                 type="button"
                 onClick={() => setShowSearch(true)}
-                className="md:hidden w-9 h-9 rounded-full border border-[#E3D6C9] dark:border-[#441D2D] bg-[#FFFDFB] dark:bg-[#230D16] flex items-center justify-center text-[#2E0B18] dark:text-[#F8EFF2]"
+                className="md:hidden w-9 h-9 rounded-full border border-[#E8E8EE] dark:border-[#441D2D] bg-[#FFFFFF] dark:bg-[#230D16] flex items-center justify-center text-[#2E0B18] dark:text-[#F8EFF2]"
                 aria-label="Search workspace"
               >
                 <Search className="w-4 h-4" />
@@ -775,7 +788,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
               <button
                 type="button"
                 onClick={onExitToPublic}
-                className="hidden 2xl:inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#4D2231] dark:text-[#E7D5DB] border border-[#E3D6C9] dark:border-[#441D2D] bg-[#FFFDFB] dark:bg-[#230D16] hover:bg-[#F2E9E0] dark:hover:bg-[#321420] rounded-full transition-colors whitespace-nowrap"
+                className="hidden 2xl:inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#4D2231] dark:text-[#E7D5DB] border border-[#E8E8EE] dark:border-[#441D2D] bg-[#FFFFFF] dark:bg-[#230D16] hover:bg-[#F0F0F4] dark:hover:bg-[#321420] rounded-full transition-colors whitespace-nowrap"
               >
                 <span>Site</span>
                 <ExternalLink className="w-3.5 h-3.5" />
@@ -785,7 +798,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
                 <button
                   type="button"
                   onClick={() => setShowNotifs((v) => !v)}
-                  className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-[#E3D6C9] dark:border-[#441D2D] bg-[#FFFDFB] dark:bg-[#230D16] hover:bg-[#F2E9E0] dark:hover:bg-[#321420] flex items-center justify-center text-[#2E0B18] dark:text-[#F8EFF2] relative transition-colors"
+                  className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-[#E8E8EE] dark:border-[#441D2D] bg-[#FFFFFF] dark:bg-[#230D16] hover:bg-[#F0F0F4] dark:hover:bg-[#321420] flex items-center justify-center text-[#2E0B18] dark:text-[#F8EFF2] relative transition-colors"
                   aria-label="Notifications"
                 >
                   <Bell className="w-4 h-4" />
@@ -798,7 +811,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
 
                 {showNotifs && (
                   <div className="absolute right-0 mt-2 w-[calc(100vw-1.5rem)] max-w-xs sm:w-80 bento-card shadow-xl z-50 overflow-hidden">
-                    <div className="px-4 py-3 border-b border-[#E6D9CC] dark:border-[#3E1A28] flex items-center justify-between bg-[#F6EFE7] dark:bg-[#280F19]">
+                    <div className="px-4 py-3 border-b border-[#E8E8EE] dark:border-[#3E1A28] flex items-center justify-between bg-[#F5F5F8] dark:bg-[#280F19]">
                       <span className="font-display text-sm font-semibold">Notifications</span>
                       <button
                         type="button"
@@ -808,7 +821,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
                         Mark all read
                       </button>
                     </div>
-                    <div className="divide-y divide-[#ECE1D6] dark:divide-[#3B1826] max-h-72 overflow-y-auto">
+                    <div className="divide-y divide-[#EFEFF3] dark:divide-[#3B1826] max-h-72 overflow-y-auto">
                       {notifications.length === 0 ? (
                         <p className="p-4 text-sm text-[#70555E] dark:text-[#C2A4AE]">No notifications.</p>
                       ) : (
@@ -817,7 +830,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
                             key={n.id}
                             type="button"
                             onClick={() => void markNotificationRead(n.id)}
-                            className={`w-full text-left p-3.5 hover:bg-[#F6EFE7] dark:hover:bg-[#321420] transition-colors ${
+                            className={`w-full text-left p-3.5 hover:bg-[#F5F5F8] dark:hover:bg-[#321420] transition-colors ${
                               n.isRead ? 'opacity-65' : 'bg-[#FDF0F3]/80 dark:bg-[#321320]'
                             }`}
                           >
@@ -836,7 +849,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
                 onClick={() => {
                   if (shellMode === 'workspace' && !isClient) navigateToTab('admin');
                 }}
-                className="hidden sm:flex items-center gap-2 pl-1.5 pr-3.5 py-1 rounded-full border border-[#E3D6C9] dark:border-[#441D2D] bg-[#FFFDFB] dark:bg-[#230D16] hover:bg-[#F2E9E0] dark:hover:bg-[#321420] transition-colors"
+                className="hidden sm:flex items-center gap-2 pl-1.5 pr-3.5 py-1 rounded-full border border-[#E8E8EE] dark:border-[#441D2D] bg-[#FFFFFF] dark:bg-[#230D16] hover:bg-[#F0F0F4] dark:hover:bg-[#321420] transition-colors"
               >
                 <img
                   src={session.user.avatarUrl}
@@ -932,7 +945,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
       {/* Mobile Bottom Navigation Dock — Clean Normal Icons */}
       <nav
         aria-label="Mobile app navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 mobile-app-dock border-t border-[#E3D6C9]/90 dark:border-[#3E1A28] pb-safe px-2 pt-1.5"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 mobile-app-dock border-t border-[#E8E8EE]/90 dark:border-[#3E1A28] pb-safe px-2 pt-1.5"
       >
         {shellMode === 'superadmin' ? (
           <div className="grid grid-cols-5 items-center max-w-lg mx-auto">
@@ -1077,13 +1090,13 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
             className="fixed inset-0 bg-[#1F050E]/55 backdrop-blur-[2px]"
             onClick={() => setMobileNavOpen(false)}
           />
-          <div className="relative w-80 max-w-[88vw] sidebar-surface h-full flex flex-col border-r border-[#E3D6C9] dark:border-[#3A1826] z-10 pt-safe">
-            <div className="h-16 px-4 flex items-center justify-between border-b border-[#E3D6C9] dark:border-[#3A1826]">
+          <div className="relative w-80 max-w-[88vw] sidebar-surface h-full flex flex-col border-r border-[#E8E8EE] dark:border-[#3A1826] z-10 pt-safe">
+            <div className="h-16 px-4 flex items-center justify-between border-b border-[#E8E8EE] dark:border-[#3A1826]">
               <div className="min-w-0">{renderBrandHeader(false)}</div>
               <button
                 type="button"
                 onClick={() => setMobileNavOpen(false)}
-                className="p-2 text-white/75 hover:text-white rounded-xl"
+                className="p-2 sidebar-muted hover:text-[#1F0A12] dark:hover:text-white rounded-xl"
                 aria-label="Close navigation"
               >
                 <X className="w-5 h-5" />
@@ -1091,7 +1104,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
             </div>
 
             {shellMode === 'workspace' && (
-              <div className="px-4 py-3 border-b border-[#E3D6C9] dark:border-[#3A1826] space-y-2.5">
+              <div className="px-4 py-3 border-b border-[#E8E8EE] dark:border-[#3A1826] space-y-2.5">
                 <select
                   aria-label="Active workspace mobile"
                   value={session.activeWorkspace.id}
@@ -1141,7 +1154,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
                         className={`w-full flex items-center gap-3 px-3.5 py-2.5 text-sm font-medium rounded-xl ${
                           active
                             ? 'nav-pill-active'
-                            : 'text-white/85 hover:bg-white/10 hover:text-white'
+                            : 'sidebar-link'
                         }`}
                       >
                         <Icon className="w-[18px] h-[18px]" />
@@ -1154,7 +1167,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
                     if (items.length === 0) return null;
                     return (
                       <div key={grp.key}>
-                        <p className="px-2.5 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/65">
+                        <p className="px-2.5 mb-1.5 text-[11px] font-semibold uppercase tracking-wider sidebar-muted">
                           {grp.label}
                         </p>
                         <div className="space-y-1">
@@ -1175,7 +1188,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
                                 className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm font-medium rounded-xl ${
                                   active
                                     ? 'nav-pill-active'
-                                    : 'text-white/85 hover:bg-white/10 hover:text-white'
+                                    : 'sidebar-link'
                                 }`}
                               >
                                 <span className="inline-flex items-center gap-3">
@@ -1192,11 +1205,11 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
                   })}
             </nav>
 
-            <div className="p-4 border-t border-[#E3D6C9] dark:border-[#3A1826] pb-safe flex items-center justify-between gap-2">
+            <div className="p-4 border-t border-[#E8E8EE] dark:border-[#3A1826] pb-safe flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={onExitToPublic}
-                className="flex-1 py-2.5 text-sm font-medium text-[#2E0B18] dark:text-[#F8EFF2] bg-[#FFFDFB] dark:bg-[#230D16] border border-[#E3D6C9] dark:border-[#441D2D] rounded-xl"
+                className="flex-1 py-2.5 text-sm font-medium text-[#2E0B18] dark:text-[#F8EFF2] bg-[#FFFFFF] dark:bg-[#230D16] border border-[#E8E8EE] dark:border-[#441D2D] rounded-xl"
               >
                 Public Site
               </button>
@@ -1262,7 +1275,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
             placeholder="Search clients, projects, tasks, SOPs, files, invoices..."
             className="w-full px-4 py-3 text-sm input-surface rounded-xl"
           />
-          <div className="divide-y divide-[#ECE1D6] dark:divide-[#3B1826] max-h-72 overflow-y-auto">
+          <div className="divide-y divide-[#EFEFF3] dark:divide-[#3B1826] max-h-72 overflow-y-auto">
             {searchQuery && searchResults.length === 0 ? (
               <p className="py-6 text-center text-sm text-[#70555E] dark:text-[#C2A4AE]">
                 No matching records found.

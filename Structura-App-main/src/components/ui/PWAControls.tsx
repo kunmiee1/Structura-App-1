@@ -19,7 +19,7 @@ export function OfflineIndicator() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed top-3 left-1/2 -translate-x-1/2 z-[70] px-4 py-2 rounded-full bg-[#3B0E1F] text-[#FFFDFB] border border-[#D6B08A]/40 shadow-xl flex items-center gap-2 text-xs font-semibold whitespace-nowrap"
+      className="fixed top-3 left-1/2 -translate-x-1/2 z-[70] px-4 py-2 rounded-full bg-[#3B0E1F] text-[#FFFFFF] border border-[#D6B08A]/40 shadow-xl flex items-center gap-2 text-xs font-semibold whitespace-nowrap"
     >
       <WifiOff className="w-3.5 h-3.5 text-[#D6B08A]" />
       <span>Offline mode — viewing cached StructuraHQ shell</span>
@@ -77,7 +77,7 @@ export function PWAInstallButton({
         <button
           type="button"
           onClick={() => void handleClick()}
-          className={`inline-flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-[#FFFDFB] dark:bg-[#230D16] border border-[#E3D6C9] dark:border-[#441D2D] hover:border-[#8F2246] text-xs font-semibold text-[#2E0B18] dark:text-[#F8EFF2] shadow-xs transition-all ${className}`}
+          className={`inline-flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-[#FFFFFF] dark:bg-[#230D16] border border-[#E8E8EE] dark:border-[#441D2D] hover:border-[#8F2246] text-xs font-semibold text-[#2E0B18] dark:text-[#F8EFF2] shadow-xs transition-all ${className}`}
         >
           <img
             src="/pwa-192x192.png"
@@ -92,7 +92,7 @@ export function PWAInstallButton({
           type="button"
           onClick={() => void handleClick()}
           title="Install StructuraHQ as an app on your phone or computer"
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-full text-xs font-semibold bg-[#FAF1E4] hover:bg-[#F3E2CC] dark:bg-[#311A16] dark:hover:bg-[#3D221D] text-[#6E4822] dark:text-[#E6C5A3] border border-[#E6D2BC] dark:border-[#533326] transition-all whitespace-nowrap shrink-0 ${className}`}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-full text-xs font-semibold bg-white hover:bg-[#F5F5F8] dark:bg-[#311A16] dark:hover:bg-[#3D221D] text-[#1F0A12] dark:text-[#E6C5A3] border border-[#E8E8EE] dark:border-[#533326] transition-all whitespace-nowrap shrink-0 ${className}`}
         >
           <Download className="w-3.5 h-3.5 shrink-0" />
           <span>Install App</span>
@@ -100,7 +100,7 @@ export function PWAInstallButton({
       )}
 
       {installedToast && (
-        <div className="fixed bottom-24 lg:bottom-6 right-4 z-[70] px-4 py-2.5 rounded-2xl bg-[#3B0E1F] text-[#FFFDFB] shadow-xl flex items-center gap-2 text-xs font-semibold border border-[#D6B08A]/40">
+        <div className="fixed bottom-24 lg:bottom-6 right-4 z-[70] px-4 py-2.5 rounded-2xl bg-[#3B0E1F] text-[#FFFFFF] shadow-xl flex items-center gap-2 text-xs font-semibold border border-[#D6B08A]/40">
           <CheckCircle2 className="w-4 h-4 text-[#D6B08A]" />
           <span>StructuraHQ installed on your device</span>
         </div>
@@ -116,8 +116,8 @@ export function PWAInstallButton({
             if (e.target === e.currentTarget) setShowGuide(false);
           }}
         >
-          <div className="w-full sm:max-w-md bg-[#FFFDFB] dark:bg-[#230D16] border border-[#E3D6C9] dark:border-[#441D2D] rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden text-[#2E0B18] dark:text-[#F8EFF2]">
-            <div className="px-5 py-4 bg-gradient-to-r from-[#FAF2E6] to-[#F7EAEF] dark:from-[#2C101B] dark:to-[#2D1813] border-b border-[#E3D6C9] dark:border-[#441D2D] flex items-center justify-between gap-3">
+          <div className="w-full sm:max-w-md bg-[#FFFFFF] dark:bg-[#230D16] border border-[#E8E8EE] dark:border-[#441D2D] rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden text-[#2E0B18] dark:text-[#F8EFF2]">
+            <div className="px-5 py-4 bg-gradient-to-r from-[#FAF2E6] to-[#F7EAEF] dark:from-[#2C101B] dark:to-[#2D1813] border-b border-[#E8E8EE] dark:border-[#441D2D] flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <img
                   src="/pwa-192x192.png"
@@ -149,13 +149,13 @@ export function PWAInstallButton({
                     <span>iPhone &amp; iPad (Safari)</span>
                   </div>
                   <ol className="space-y-2.5 text-sm text-[#583340] dark:text-[#DEC8CF]">
-                    <li className="flex items-start gap-2.5 p-3 rounded-2xl bg-[#F6EFE7] dark:bg-[#2C121C]">
+                    <li className="flex items-start gap-2.5 p-3 rounded-2xl bg-[#F5F5F8] dark:bg-[#2C121C]">
                       <Share className="w-4 h-4 text-[#8F2246] dark:text-[#D6B08A] shrink-0 mt-0.5" />
                       <span>
                         Tap the <strong>Share</strong> icon in your Safari toolbar.
                       </span>
                     </li>
-                    <li className="flex items-start gap-2.5 p-3 rounded-2xl bg-[#F6EFE7] dark:bg-[#2C121C]">
+                    <li className="flex items-start gap-2.5 p-3 rounded-2xl bg-[#F5F5F8] dark:bg-[#2C121C]">
                       <PlusSquare className="w-4 h-4 text-[#8F2246] dark:text-[#D6B08A] shrink-0 mt-0.5" />
                       <span>
                         Scroll down and tap <strong>Add to Home Screen</strong>, then tap{' '}
@@ -179,7 +179,7 @@ export function PWAInstallButton({
                     </span>
                   </div>
                   <div className="space-y-2.5 text-sm text-[#583340] dark:text-[#DEC8CF]">
-                    <div className="p-3.5 rounded-2xl bg-[#F6EFE7] dark:bg-[#2C121C] space-y-1">
+                    <div className="p-3.5 rounded-2xl bg-[#F5F5F8] dark:bg-[#2C121C] space-y-1">
                       <p className="font-semibold text-[#2E0B18] dark:text-[#F8EFF2]">
                         Chrome / Edge / Brave
                       </p>
@@ -189,7 +189,7 @@ export function PWAInstallButton({
                           : 'Click the Install icon in the right side of your address bar, or open browser menu → Cast, save, and share → Install StructuraHQ.'}
                       </p>
                     </div>
-                    <div className="p-3.5 rounded-2xl bg-[#F6EFE7] dark:bg-[#2C121C] space-y-1">
+                    <div className="p-3.5 rounded-2xl bg-[#F5F5F8] dark:bg-[#2C121C] space-y-1">
                       <p className="font-semibold text-[#2E0B18] dark:text-[#F8EFF2]">
                         Safari (macOS / iOS)
                       </p>

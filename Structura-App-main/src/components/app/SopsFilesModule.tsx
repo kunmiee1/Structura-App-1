@@ -128,7 +128,7 @@ export function SopsModule() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#2E0B18] dark:text-[#F8EFF2]">
+          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#1F0A12] dark:text-[#F8EFF2]">
             SOPs &amp; Playbooks
           </h1>
           <p className="text-sm text-[#70555E] dark:text-[#C2A4AE] mt-0.5 tabular-nums">
@@ -500,7 +500,7 @@ export function FilesModule() {
         <div className="bento-card p-5 sm:p-6 space-y-5 min-w-0">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#2E0B18] dark:text-[#F8EFF2]">
+              <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#1F0A12] dark:text-[#F8EFF2]">
                 File Manager
               </h1>
               <p className="text-xs sm:text-sm text-[#7E636C] dark:text-[#C2A4AE] mt-0.5 tabular-nums">
@@ -613,7 +613,7 @@ export function FilesModule() {
           </div>
 
           {can('files.write') && (
-            <label className="block cursor-pointer rounded-3xl border-2 border-dashed border-[#D8C8B9] dark:border-[#4B2031] hover:border-[#8F2246] bg-[#FAF5EE] dark:bg-[#1C0A11] p-8 sm:p-10 text-center transition-colors">
+            <label className="block cursor-pointer rounded-3xl border-2 border-dashed border-[#D8D8E0] dark:border-[#4B2031] hover:border-[#8F2246] bg-[#F7F7FA] dark:bg-[#1C0A11] p-8 sm:p-10 text-center transition-colors">
               <input type="file" onChange={handleFileInputChange} className="hidden" />
               <span className="w-14 h-14 mx-auto rounded-2xl bg-[#F4F0FD] dark:bg-[#24183B] text-[#6842B5] dark:text-[#CBB5F7] flex items-center justify-center mb-3">
                 <CloudUpload className="w-7 h-7" />
@@ -636,7 +636,7 @@ export function FilesModule() {
             className={`w-full rounded-3xl p-5 border-2 border-dashed text-center transition-all flex flex-col items-center gap-2.5 ${
               filterScope === 'all'
                 ? 'border-[#6842B5] bg-[#F4F0FD] dark:bg-[#24183B]'
-                : 'border-[#DFD1C4] dark:border-[#441D2D] bg-white dark:bg-[#230D16]'
+                : 'border-[#DEDEE6] dark:border-[#441D2D] bg-white dark:bg-[#230D16]'
             }`}
           >
             <span className="w-12 h-12 rounded-2xl bg-white/90 dark:bg-[#312152] text-[#6842B5] dark:text-[#CBB5F7] flex items-center justify-center">
@@ -707,7 +707,7 @@ export function FilesModule() {
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-[#FAF5EE] dark:bg-[#2C121C] p-3.5 text-xs text-[#583340] dark:text-[#DEC8CF] leading-relaxed">
+              <div className="rounded-2xl bg-[#F7F7FA] dark:bg-[#2C121C] p-3.5 text-xs text-[#583340] dark:text-[#DEC8CF] leading-relaxed">
                 {selectedFile.previewText || 'Stored securely in workspace vault.'}
               </div>
 
@@ -751,7 +751,7 @@ export function FilesModule() {
         }
       >
         <form id="vault-upload-form" onSubmit={handleUpload} className="space-y-4">
-          <label className="block cursor-pointer rounded-2xl border-2 border-dashed border-[#D8C8B9] dark:border-[#4B2031] hover:border-[#8F2246] bg-[#FAF5EE] dark:bg-[#1C0A11] p-5 text-center transition-colors">
+          <label className="block cursor-pointer rounded-2xl border-2 border-dashed border-[#D8D8E0] dark:border-[#4B2031] hover:border-[#8F2246] bg-[#F7F7FA] dark:bg-[#1C0A11] p-5 text-center transition-colors">
             <input type="file" onChange={handleFileInputChange} className="hidden" />
             <div className="w-10 h-10 mx-auto rounded-xl bg-[#F4F0FD] text-[#6842B5] dark:bg-[#24183B] dark:text-[#CBB5F7] flex items-center justify-center mb-2">
               <Upload className="w-5 h-5" />

@@ -61,7 +61,7 @@ export function ClientPortalOverview({ onNavigateTab }: { onNavigateTab: (tab: s
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#8F2246] dark:text-[#D6B08A] truncate">
             Client Portal · {session?.activeWorkspace.name}
           </p>
-          <h1 className="mt-1 text-2xl sm:text-[28px] font-semibold tracking-tight text-[#2E0B18] dark:text-[#F8EFF2] truncate">
+          <h1 className="mt-1 text-2xl sm:text-[28px] font-semibold tracking-tight text-[#1F0A12] dark:text-[#F8EFF2] truncate">
             {client?.businessName || session?.user.fullName}
           </h1>
         </div>
@@ -144,7 +144,7 @@ export function ClientPortalOverview({ onNavigateTab }: { onNavigateTab: (tab: s
 
       <div className="grid grid-cols-1 lg:grid-cols-[1.35fr_1fr] gap-5">
         <div className="bento-card p-6 min-w-0">
-          <div className="flex items-center justify-between gap-2 pb-4 border-b border-[#E6D9CC] dark:border-[#3E1A28]">
+          <div className="flex items-center justify-between gap-2 pb-4 border-b border-[#E8E8EE] dark:border-[#3E1A28]">
             <h2 className="text-base sm:text-lg font-semibold text-[#2E0B18] dark:text-[#F8EFF2]">
               Active Projects
             </h2>
@@ -157,7 +157,7 @@ export function ClientPortalOverview({ onNavigateTab }: { onNavigateTab: (tab: s
               <ArrowUpRight className="w-3.5 h-3.5" />
             </button>
           </div>
-          <div className="divide-y divide-[#ECE1D6] dark:divide-[#3B1826]">
+          <div className="divide-y divide-[#EFEFF3] dark:divide-[#3B1826]">
             {projects.map((p) => (
               <div key={p.id} className="py-4 space-y-2.5">
                 <div className="flex justify-between items-center gap-3">
@@ -168,7 +168,7 @@ export function ClientPortalOverview({ onNavigateTab }: { onNavigateTab: (tab: s
                     {p.progress}%
                   </span>
                 </div>
-                <div className="h-2 bg-[#EAE0D5] dark:bg-[#391826] rounded-full overflow-hidden">
+                <div className="h-2 bg-[#ECECF1] dark:bg-[#391826] rounded-full overflow-hidden">
                   <div
                     className="h-full bg-[#1D7A4E] rounded-full"
                     style={{ width: `${p.progress}%` }}
@@ -208,7 +208,7 @@ export function ClientPortalOverview({ onNavigateTab }: { onNavigateTab: (tab: s
           </div>
 
           <div className="bento-card p-6">
-            <div className="flex items-center justify-between pb-3 border-b border-[#E6D9CC] dark:border-[#3E1A28]">
+            <div className="flex items-center justify-between pb-3 border-b border-[#E8E8EE] dark:border-[#3E1A28]">
               <h2 className="text-base font-semibold text-[#2E0B18] dark:text-[#F8EFF2]">
                 Invoices
               </h2>
@@ -220,7 +220,7 @@ export function ClientPortalOverview({ onNavigateTab }: { onNavigateTab: (tab: s
                 View all
               </button>
             </div>
-            <div className="divide-y divide-[#ECE1D6] dark:divide-[#3B1826]">
+            <div className="divide-y divide-[#EFEFF3] dark:divide-[#3B1826]">
               {invoices.slice(0, 3).map((inv) => (
                 <div key={inv.id} className="py-3.5 flex items-center justify-between gap-2">
                   <div className="min-w-0">

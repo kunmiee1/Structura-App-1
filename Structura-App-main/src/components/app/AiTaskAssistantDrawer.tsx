@@ -317,7 +317,7 @@ export function AiTaskAssistantDrawer({
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
           {/* Task Selector or Custom Task Input */}
-          <div className="rounded-2xl p-4 bg-[#F6EFE7] dark:bg-[#2A111B] border border-[#E3D6C9] dark:border-[#421C2B] space-y-3">
+          <div className="rounded-2xl p-4 bg-[#F5F5F8] dark:bg-[#2A111B] border border-[#E8E8EE] dark:border-[#421C2B] space-y-3">
             {availableTasks.length > 0 && (
               <div>
                 <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#70555E] dark:text-[#C2A4AE] mb-1.5">
@@ -387,8 +387,8 @@ export function AiTaskAssistantDrawer({
                     onClick={() => setActionMode(m.id)}
                     className={`p-3 rounded-2xl border text-left transition-all flex items-center gap-3 ${
                       active
-                        ? 'bg-[#FFFDFB] dark:bg-[#321420] border-[#8F2246] dark:border-[#D6B08A] ring-2 ring-[#8F2246]/15 shadow-sm'
-                        : 'bg-[#FAF5EF] dark:bg-[#230D16] border-[#E3D6C9] dark:border-[#3E1A28] hover:border-[#C69C72]'
+                        ? 'bg-[#FFFFFF] dark:bg-[#321420] border-[#8F2246] dark:border-[#D6B08A] ring-2 ring-[#8F2246]/15 shadow-sm'
+                        : 'bg-[#FAF5EF] dark:bg-[#230D16] border-[#E8E8EE] dark:border-[#3E1A28] hover:border-[#C69C72]'
                     }`}
                   >
                     <span className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${m.badgeClass}`}>
@@ -459,7 +459,7 @@ export function AiTaskAssistantDrawer({
           {/* AI Result Output */}
           {result && (
             <div className="space-y-4">
-              <div className="rounded-3xl p-5 bg-gradient-to-br from-[#FAF2E6] via-[#FFFDFB] to-[#FAF0F3] dark:from-[#2C101B] dark:via-[#230D16] dark:to-[#2C1A13] border border-[#E3D3C4] dark:border-[#4B2031] space-y-3">
+              <div className="rounded-3xl p-5 bg-gradient-to-br from-[#FAF2E6] via-[#FFFFFF] to-[#FAF0F3] dark:from-[#2C101B] dark:via-[#230D16] dark:to-[#2C1A13] border border-[#E3D3C4] dark:border-[#4B2031] space-y-3">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8F2246] dark:text-[#D6B08A]">
@@ -472,7 +472,7 @@ export function AiTaskAssistantDrawer({
                   <button
                     type="button"
                     onClick={() => void handleCopy()}
-                    className="px-3 py-1.5 rounded-full bg-[#FFFDFB] dark:bg-[#321420] border border-[#E3D6C9] dark:border-[#4B2031] text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 hover:border-[#8F2246]"
+                    className="px-3 py-1.5 rounded-full bg-[#FFFFFF] dark:bg-[#321420] border border-[#E8E8EE] dark:border-[#4B2031] text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 hover:border-[#8F2246]"
                   >
                     {copied ? <Check className="w-3.5 h-3.5" /> : <ClipboardCopy className="w-3.5 h-3.5" />}
                     <span>{copied ? 'Copied' : 'Copy'}</span>
@@ -483,7 +483,7 @@ export function AiTaskAssistantDrawer({
                   {result.summary}
                 </p>
 
-                <div className="rounded-2xl bg-[#FFFDFB] dark:bg-[#190810] border border-[#E8DDD1] dark:border-[#3D1827] p-4 max-h-72 overflow-y-auto">
+                <div className="rounded-2xl bg-[#FFFFFF] dark:bg-[#190810] border border-[#E8DDD1] dark:border-[#3D1827] p-4 max-h-72 overflow-y-auto">
                   <pre className="whitespace-pre-wrap font-sans text-xs sm:text-sm leading-relaxed text-[#2E0B18] dark:text-[#F4E6EB]">
                     {result.deliverableContent}
                   </pre>
@@ -505,7 +505,7 @@ export function AiTaskAssistantDrawer({
                     {result.actionSteps.map((step, idx) => (
                       <div
                         key={idx}
-                        className="p-3 rounded-2xl bg-[#F6EFE7] dark:bg-[#2B111C] flex items-start justify-between gap-3 text-xs"
+                        className="p-3 rounded-2xl bg-[#F5F5F8] dark:bg-[#2B111C] flex items-start justify-between gap-3 text-xs"
                       >
                         <div className="flex items-start gap-2.5 min-w-0">
                           <span className="w-5 h-5 rounded-full bg-[#8F2246] text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
@@ -520,7 +520,7 @@ export function AiTaskAssistantDrawer({
                             </p>
                           </div>
                         </div>
-                        <span className="px-2 py-0.5 rounded-full bg-[#FFFDFB] dark:bg-[#3A1624] text-[10px] font-semibold text-[#8C5E30] dark:text-[#E6C5A3] shrink-0 whitespace-nowrap">
+                        <span className="px-2 py-0.5 rounded-full bg-[#FFFFFF] dark:bg-[#3A1624] text-[10px] font-semibold text-[#8C5E30] dark:text-[#E6C5A3] shrink-0 whitespace-nowrap">
                           {step.eta}
                         </span>
                       </div>
@@ -534,7 +534,7 @@ export function AiTaskAssistantDrawer({
 
         {/* Sticky Action Footer when result exists */}
         {result && (
-          <div className="px-5 py-3.5 border-t border-[#E3D6C9] dark:border-[#3E1A28] bg-[#F7EFE6]/95 dark:bg-[#230C15]/95 pb-safe flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="px-5 py-3.5 border-t border-[#E8E8EE] dark:border-[#3E1A28] bg-[#F7EFE6]/95 dark:bg-[#230C15]/95 pb-safe flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div className="flex flex-wrap items-center gap-2">
               {activeTask && (
                 <button
@@ -567,7 +567,7 @@ export function AiTaskAssistantDrawer({
                   type="button"
                   disabled={savingAction !== null}
                   onClick={() => void handleSaveAsSop()}
-                  className="px-3.5 py-2 text-xs font-semibold bg-[#FFFDFB] hover:bg-[#F6EFE7] dark:bg-[#2D121D] border border-[#E3D6C9] dark:border-[#4B2031] rounded-full inline-flex items-center gap-1.5"
+                  className="px-3.5 py-2 text-xs font-semibold bg-[#FFFFFF] hover:bg-[#F5F5F8] dark:bg-[#2D121D] border border-[#E8E8EE] dark:border-[#4B2031] rounded-full inline-flex items-center gap-1.5"
                 >
                   <BookOpen className="w-3.5 h-3.5 text-[#8F2246] dark:text-[#D6B08A]" />
                   <span>{savingAction === 'sop' ? 'Saving SOP...' : 'Save as SOP'}</span>

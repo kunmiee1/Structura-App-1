@@ -49,7 +49,7 @@ export function PlanUpgradeGate({
   return (
     <div className="max-w-2xl mx-auto py-8 sm:py-12">
       <div className="section-lavender p-7 sm:p-10 space-y-6 text-center">
-        <div className="w-14 h-14 mx-auto rounded-2xl bg-[#FFFDFB] dark:bg-[#2E1E4E] border border-[#D9CCF5] dark:border-[#4F3780] flex items-center justify-center text-[#6D28D9] dark:text-[#D7C4FA]">
+        <div className="w-14 h-14 mx-auto rounded-2xl bg-[#FFFFFF] dark:bg-[#2E1E4E] border border-[#D9CCF5] dark:border-[#4F3780] flex items-center justify-center text-[#6D28D9] dark:text-[#D7C4FA]">
           <Lock className="w-6 h-6" />
         </div>
 
@@ -68,7 +68,7 @@ export function PlanUpgradeGate({
             {highlights.map((h) => (
               <div
                 key={h}
-                className="px-3.5 py-2.5 rounded-xl bg-[#FFFDFB]/90 dark:bg-[#231438] border border-[#E4DCF7] dark:border-[#3D2A63] flex items-center gap-2 text-xs font-medium"
+                className="px-3.5 py-2.5 rounded-xl bg-[#FFFFFF]/90 dark:bg-[#231438] border border-[#E4DCF7] dark:border-[#3D2A63] flex items-center gap-2 text-xs font-medium"
               >
                 <Check className="w-3.5 h-3.5 text-[#15803D] dark:text-[#92E3B5] shrink-0" />
                 <span>{h}</span>
@@ -79,7 +79,7 @@ export function PlanUpgradeGate({
 
         {/* Billing Cycle Toggle + Price */}
         <div className="pt-2 flex flex-col items-center gap-4">
-          <div className="inline-flex items-center p-1 rounded-full bg-[#FFFDFB] dark:bg-[#231438] border border-[#DFD5F6] dark:border-[#3D2A63]">
+          <div className="inline-flex items-center p-1 rounded-full bg-[#FFFFFF] dark:bg-[#231438] border border-[#DFD5F6] dark:border-[#3D2A63]">
             {(['monthly', 'annual'] as const).map((c) => (
               <button
                 key={c}

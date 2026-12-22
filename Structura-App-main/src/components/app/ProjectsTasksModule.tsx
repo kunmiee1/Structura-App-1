@@ -205,7 +205,7 @@ export function ProjectsModule() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#2E0B18] dark:text-[#F8EFF2]">
+          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#1F0A12] dark:text-[#F8EFF2]">
             Projects
           </h1>
           <p className="text-sm text-[#70555E] dark:text-[#C2A4AE] mt-0.5 tabular-nums">
@@ -335,7 +335,7 @@ export function ProjectsModule() {
             <button
               type="button"
               onClick={() => setShowCreate(true)}
-              className="rounded-3xl p-6 min-h-[196px] border-2 border-dashed border-[#D8C8B9] dark:border-[#4B2031] hover:border-[#8F2246] bg-white/60 dark:bg-[#1C0A11] flex flex-col items-center justify-center gap-2 text-[#70555E] hover:text-[#8F2246] transition-colors"
+              className="rounded-3xl p-6 min-h-[196px] border-2 border-dashed border-[#D8D8E0] dark:border-[#4B2031] hover:border-[#8F2246] bg-white/60 dark:bg-[#1C0A11] flex flex-col items-center justify-center gap-2 text-[#70555E] hover:text-[#8F2246] transition-colors"
             >
               <span className="w-10 h-10 rounded-2xl bg-[#FAF0F3] dark:bg-[#321420] flex items-center justify-center">
                 <Plus className="w-5 h-5" />
@@ -377,7 +377,7 @@ export function ProjectsModule() {
                       <p className="text-xs text-[#70555E] dark:text-[#C2A4AE] mt-1">
                         {clientName(p.clientId)}
                       </p>
-                      <div className="mt-3 h-1.5 bg-[#EAE0D5] dark:bg-[#391826] rounded-full overflow-hidden">
+                      <div className="mt-3 h-1.5 bg-[#ECECF1] dark:bg-[#391826] rounded-full overflow-hidden">
                         <div className="h-full bg-[#6F1634] rounded-full" style={{ width: `${p.progress}%` }} />
                       </div>
                       <div className="mt-2 flex items-center justify-between text-xs font-mono text-[#70555E] dark:text-[#C2A4AE]">
@@ -396,7 +396,7 @@ export function ProjectsModule() {
       )}
 
       {view === 'timeline' && (
-        <div className="bento-card divide-y divide-[#ECE1D6] dark:divide-[#3B1826]">
+        <div className="bento-card divide-y divide-[#EFEFF3] dark:divide-[#3B1826]">
           {[...projects]
             .sort((a, b) => a.deadline.localeCompare(b.deadline))
             .map((p, idx) => {
@@ -406,7 +406,7 @@ export function ProjectsModule() {
                   key={p.id}
                   type="button"
                   onClick={() => setSelected(p)}
-                  className="w-full text-left p-5 flex items-center justify-between gap-4 hover:bg-[#FAF5EE] dark:hover:bg-[#2E131E] transition-colors"
+                  className="w-full text-left p-5 flex items-center justify-between gap-4 hover:bg-[#F7F7FA] dark:hover:bg-[#2E131E] transition-colors"
                 >
                   <div className="flex items-center gap-4 min-w-0">
                     <span className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${tint.box} ${tint.accent}`}>
@@ -514,7 +514,7 @@ export function ProjectsModule() {
               </div>
             </div>
 
-            <div className="pt-4 border-t border-[#E6D9CC] dark:border-[#3E1A28] space-y-3">
+            <div className="pt-4 border-t border-[#E8E8EE] dark:border-[#3E1A28] space-y-3">
               <p className="text-xs font-semibold text-[#2E0B18] dark:text-[#F8EFF2] flex items-center gap-1.5">
                 <MessageSquare className="w-4 h-4 text-[#8F2246] dark:text-[#D6B08A]" />
                 <span>Team Updates ({selected.comments.length})</span>
@@ -807,7 +807,7 @@ export function TasksModule({
       {/* Header Row */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#2E0B18] dark:text-[#F8EFF2]">
+          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#1F0A12] dark:text-[#F8EFF2]">
             Today&apos;s Task
           </h1>
           <p className="text-sm text-[#70555E] dark:text-[#C2A4AE] mt-0.5 tabular-nums">
@@ -977,7 +977,7 @@ export function TasksModule({
                 <button
                   type="button"
                   onClick={() => setShowNewTask(true)}
-                  className="rounded-3xl p-5 min-h-[168px] border-2 border-dashed border-[#D8C8B9] dark:border-[#4B2031] hover:border-[#8F2246] bg-white/70 dark:bg-[#1C0A11] flex flex-col items-center justify-center gap-2 text-[#70555E] hover:text-[#8F2246] transition-colors"
+                  className="rounded-3xl p-5 min-h-[168px] border-2 border-dashed border-[#D8D8E0] dark:border-[#4B2031] hover:border-[#8F2246] bg-white/70 dark:bg-[#1C0A11] flex flex-col items-center justify-center gap-2 text-[#70555E] hover:text-[#8F2246] transition-colors"
                 >
                   <span className="w-9 h-9 rounded-xl bg-[#FAF0F3] dark:bg-[#321420] flex items-center justify-center">
                     <Plus className="w-4 h-4" />
@@ -1056,7 +1056,7 @@ export function TasksModule({
                       <img
                         src={avatars[idx % avatars.length]}
                         alt={member.fullName}
-                        className="w-9 h-9 rounded-full object-cover shrink-0 border border-[#E6D9CC] dark:border-[#441D2D]"
+                        className="w-9 h-9 rounded-full object-cover shrink-0 border border-[#E8E8EE] dark:border-[#441D2D]"
                       />
                       <div className="min-w-0">
                         <p className="text-xs font-semibold text-[#2E0B18] dark:text-[#F8EFF2] truncate">
@@ -1074,7 +1074,7 @@ export function TasksModule({
             </div>
 
             {selectedTask ? (
-              <div className="pt-5 border-t border-[#E6D9CC] dark:border-[#3E1A28] space-y-4">
+              <div className="pt-5 border-t border-[#E8E8EE] dark:border-[#3E1A28] space-y-4">
                 <div>
                   <h3 className="text-lg font-semibold text-[#2E0B18] dark:text-[#F8EFF2] leading-snug">
                     {selectedTask.title}
@@ -1187,11 +1187,11 @@ export function TasksModule({
                   <th className="py-3 px-4 sm:px-5 font-semibold text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#ECE1D6] dark:divide-[#3B1826]">
+              <tbody className="divide-y divide-[#EFEFF3] dark:divide-[#3B1826]">
                 {visibleTasks.map((t) => (
                   <tr
                     key={t.id}
-                    className="hover:bg-[#FAF5EE] dark:hover:bg-[#2E131E] transition-colors"
+                    className="hover:bg-[#F7F7FA] dark:hover:bg-[#2E131E] transition-colors"
                   >
                     <td className="py-3.5 px-4 sm:px-5 min-w-0">
                       <p className="font-semibold text-[#2E0B18] dark:text-[#F8EFF2] truncate max-w-[180px] sm:max-w-none">

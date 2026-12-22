@@ -245,7 +245,7 @@ export function AttendanceModule() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#2E0B18] dark:text-[#F8EFF2]">
+          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#1F0A12] dark:text-[#F8EFF2]">
             Time Attendance
           </h1>
           <p className="text-sm text-[#70555E] dark:text-[#C2A4AE] mt-0.5">
@@ -382,7 +382,7 @@ export function AttendanceModule() {
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-sm text-[#2E0B18] dark:text-[#F8EFF2] truncate">{s.fullName}</span>
                     {!s.canClock ? (
-                      <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#F3EEE6] text-[#7E636C] dark:bg-[#321420] dark:text-[#C2A4AE]">
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#F2F2F5] text-[#7E636C] dark:bg-[#321420] dark:text-[#C2A4AE]">
                         No seat
                       </span>
                     ) : s.openRecord ? (
@@ -484,7 +484,7 @@ export function AttendanceModule() {
                         <button
                           type="button"
                           onClick={() => openEdit(r)}
-                          className="p-1.5 rounded-full hover:bg-[#FAF5EE] dark:hover:bg-[#321420]"
+                          className="p-1.5 rounded-full hover:bg-[#F7F7FA] dark:hover:bg-[#321420]"
                           aria-label="Edit entry"
                         >
                           <Pencil className="w-3.5 h-3.5" />

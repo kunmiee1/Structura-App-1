@@ -172,7 +172,7 @@ export function ClientsModule() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#2E0B18] dark:text-[#F8EFF2]">
+          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#1F0A12] dark:text-[#F8EFF2]">
             Clients
           </h1>
           <p className="text-sm text-[#70555E] dark:text-[#C2A4AE] mt-0.5 tabular-nums">
@@ -665,7 +665,7 @@ export function ClientsModule() {
                       <span>Attach</span>
                     </button>
                   </div>
-                  <ul className="divide-y divide-[#ECE1D6] dark:divide-[#3B1826] bento-soft text-xs">
+                  <ul className="divide-y divide-[#EFEFF3] dark:divide-[#3B1826] bento-soft text-xs">
                     {editingOnboarding.uploadedFiles.map((f, idx) => (
                       <li key={idx} className="px-3.5 py-2.5 flex items-center justify-between">
                         <span className="font-mono text-[#2E0B18] dark:text-[#F8EFF2] truncate pr-2">
@@ -693,7 +693,7 @@ export function ClientsModule() {
                 </div>
 
                 {can('clients.write') && (
-                  <div className="pt-2 border-t border-[#E6D9CC] dark:border-[#3E1A28] space-y-3">
+                  <div className="pt-2 border-t border-[#E8E8EE] dark:border-[#3E1A28] space-y-3">
                     <label className="block text-xs font-semibold text-[#2E0B18] dark:text-[#F8EFF2]">
                       Review Notes
                     </label>
