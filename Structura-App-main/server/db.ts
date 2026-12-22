@@ -6,6 +6,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { getSupabaseAdminClient } from './supabase.ts';
 import type {
   AttendanceRecord,
+  MemberInvite,
   AuditLog,
   CalendarEvent,
   ChatMessage,
@@ -66,6 +67,7 @@ export interface DatabaseState {
   contactInquiries: ContactInquiry[];
   emailBroadcasts?: EmailBroadcast[];
   attendanceRecords?: AttendanceRecord[];
+  memberInvites?: MemberInvite[];
 }
 
 export interface EmailBroadcast {
@@ -1313,6 +1315,10 @@ function normalizeState(parsed: DatabaseState): { state: DatabaseState; dirty: b
     parsed.attendanceRecords = [];
     dirty = true;
   }
+  if (!Array.isArray(parsed.memberInvites)) {
+    parsed.memberInvites = [];
+    dirty = true;
+  }
   for (const plan of parsed.pricingPlans) {
     if (!plan.featureFlags) {
       plan.featureFlags = {
@@ -1385,6 +1391,7 @@ function createCleanState(): DatabaseState {
     contactInquiries: [],
     emailBroadcasts: [],
     attendanceRecords: [],
+    memberInvites: [],
   };
 }
 

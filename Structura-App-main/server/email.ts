@@ -328,35 +328,77 @@ export const emails = {
     workspaceName: string;
     roleLabel: string;
     email: string;
-    code?: string;
+    inviteUrl: string;
+    newAccount: boolean;
+    accessSummary?: string[];
+    expiresInDays?: number;
   }): Omit<OutgoingEmail, 'to'> {
-    const url = `${appUrl()}/forgot-password?email=${encodeURIComponent(opts.email)}${
-      opts.code ? '&step=code' : ''
-    }`;
+    const days = opts.expiresInDays ?? 7;
+    const access = (opts.accessSummary || []).slice(0, 8);
     return {
-      subject: `${opts.inviterName} added you to ${opts.workspaceName} on Structura`,
+      subject: `${opts.inviterName} invited you to join ${opts.workspaceName} on Structura`,
       html: renderEmail({
-        preheader: `Set your password to get started.`,
+        preheader: opts.newAccount
+          ? `Create your login and join ${opts.workspaceName}.`
+          : `Accept to add ${opts.workspaceName} to your Structura account.`,
         eyebrow: 'You’re invited',
         title: `Join ${opts.workspaceName} on Structura`,
         bodyHtml:
           p(`Hi ${escapeHtml(opts.name)},`) +
           p(
-            `${escapeHtml(opts.inviterName)} has added you to <strong>${escapeHtml(
+            `${escapeHtml(opts.inviterName)} has invited you to <strong>${escapeHtml(
               opts.workspaceName
             )}</strong> as <strong>${escapeHtml(opts.roleLabel)}</strong>.`
           ) +
-          (opts.code
-            ? p(`To finish setting up, choose a password using this one-time code:`) +
-              `<div style="margin:4px 0 22px;padding:18px;border-radius:14px;background:${BRAND.soft};border:1px dashed ${BRAND.primary};text-align:center;font-family:'SFMono-Regular',Menlo,Consolas,monospace;font-size:30px;letter-spacing:10px;font-weight:700;color:${BRAND.deep};">${escapeHtml(
-                opts.code
-              )}</div>` +
-              p(`<span style="font-size:13px;color:${BRAND.muted};">The code expires in 60 minutes. If it has expired, use “Forgot password” to get a new one.</span>`)
-            : p(`To get started, set your password using “Forgot password” with this email address.`)),
-        cta: { label: 'Set your password', url },
+          (access.length
+            ? p(`With this role you’ll be able to:`) +
+              `<ul style="margin:0 0 18px;padding-left:20px;color:${BRAND.ink};font-size:15px;line-height:1.7;">${access
+                .map((a) => `<li>${escapeHtml(a)}</li>`)
+                .join('')}</ul>`
+            : '') +
+          p(
+            opts.newAccount
+              ? `Click the button below to create your own password and sign in. It only takes a minute.`
+              : `You already have a Structura login. Click below and sign in with your existing password to accept.`
+          ) +
+          p(
+            `<span style="font-size:13px;color:${BRAND.muted};">This invitation link is personal to you and expires in ${days} days. If you weren’t expecting it, you can ignore this email.</span>`
+          ),
+        cta: { label: opts.newAccount ? 'Accept & create your login' : 'Accept invitation', url: opts.inviteUrl },
         details: [
-          { label: 'Workspace', value: opts.workspaceName },
+          { label: 'Company', value: opts.workspaceName },
+          { label: 'Your role', value: opts.roleLabel },
           { label: 'Sign-in email', value: opts.email },
+        ],
+      }),
+    };
+  },
+
+  inviteAccepted(opts: {
+    inviterName: string;
+    memberName: string;
+    memberEmail: string;
+    workspaceName: string;
+    roleLabel: string;
+  }): Omit<OutgoingEmail, 'to'> {
+    return {
+      subject: `${opts.memberName} joined ${opts.workspaceName}`,
+      html: renderEmail({
+        preheader: `${opts.memberName} accepted your invitation.`,
+        eyebrow: 'Invitation accepted',
+        title: `${opts.memberName} is in`,
+        bodyHtml:
+          p(`Hi ${escapeHtml(opts.inviterName)},`) +
+          p(
+            `<strong>${escapeHtml(opts.memberName)}</strong> accepted your invitation and can now sign in to <strong>${escapeHtml(
+              opts.workspaceName
+            )}</strong> as ${escapeHtml(opts.roleLabel)}.`
+          ),
+        cta: { label: 'View your team', url: `${appUrl()}/workspace/settings` },
+        details: [
+          { label: 'Member', value: opts.memberName },
+          { label: 'Email', value: opts.memberEmail },
+          { label: 'Role', value: opts.roleLabel },
         ],
       }),
     };

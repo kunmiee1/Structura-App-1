@@ -452,3 +452,30 @@ export interface AttendanceSummary {
   records: AttendanceRecord[];
   staff: AttendanceStaffStatus[];
 }
+
+/** A pending invitation. Only the SHA-256 of the emailed token is stored. */
+export interface MemberInvite {
+  id: string;
+  workspaceId: string;
+  memberId: string;
+  userId: string;
+  tokenHash: string;
+  invitedById: string;
+  /** True when the person had no usable login when invited (they choose a password on accept). */
+  newAccount: boolean;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface InviteDetails {
+  email: string;
+  fullName: string;
+  workspaceName: string;
+  workspaceLogoUrl?: string;
+  roleLabel: string;
+  roleKey: RoleKey;
+  inviterName: string;
+  newAccount: boolean;
+  expiresAt: string;
+  permissions: PermissionKey[];
+}

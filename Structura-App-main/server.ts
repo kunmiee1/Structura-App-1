@@ -28,7 +28,7 @@ import {
   verifyCheckoutOrder,
   verifyWebhookSignature,
 } from './server/nomba.ts';
-import type { PlanFeatureFlags, PlanFeatureKey } from './src/types/database.ts';
+import type { PermissionKey, PlanFeatureFlags, PlanFeatureKey, RoleKey } from './src/types/database.ts';
 import {
   clearSessionCookies,
   createSessionToken,
@@ -303,27 +303,6 @@ function provisionNewAccount(
  * one-time code they can use to set their password. Returns undefined when Supabase
  * admin access is unavailable.
  */
-async function ensureAuthAccountWithSetupCode(email: string, fullName: string): Promise<string | undefined> {
-  const admin = isServerSupabaseAdminConfigured() ? getSupabaseAdminClient() : null;
-  if (!admin) return undefined;
-  const { error: createError } = await admin.auth.admin.createUser({
-    email,
-    password: randomPassword(),
-    email_confirm: true,
-    user_metadata: { full_name: fullName },
-  });
-  if (createError && !/already|registered|exists/i.test(createError.message)) {
-    console.error('[structura] could not create auth user for invite:', createError.message);
-    return undefined;
-  }
-  const { data, error } = await admin.auth.admin.generateLink({ type: 'recovery', email });
-  if (error) {
-    console.error('[structura] could not generate setup code:', error.message);
-    return undefined;
-  }
-  return data.properties?.email_otp || undefined;
-}
-
 // CSRF protection for cookie-authenticated API mutations
 app.use('/api', (req, res, next) => {
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
@@ -2217,6 +2196,351 @@ app.delete(
 );
 
 // ---------------------------------------------------------------------------
+// Team invitations (link-based: the invitee creates their own login)
+// ---------------------------------------------------------------------------
+
+const INVITE_TTL_DAYS = 7;
+
+const PERMISSION_AREAS: Record<string, string> = {
+  clients: 'clients',
+  projects: 'projects',
+  tasks: 'tasks',
+  files: 'files',
+  sops: 'SOPs',
+  chat: 'team messages',
+  crm: 'the sales pipeline',
+  billing: 'billing',
+  invoices: 'invoices',
+};
+
+/** Plain-English summary of a permission list, for emails and the accept page. */
+function describePermissions(perms: PermissionKey[]): string[] {
+  const set = new Set(perms);
+  const lines: string[] = [];
+  for (const [area, label] of Object.entries(PERMISSION_AREAS)) {
+    if (set.has(`${area}.write` as PermissionKey)) lines.push(`View and manage ${label}`);
+    else if (set.has(`${area}.read` as PermissionKey)) lines.push(`View ${label}`);
+  }
+  if (set.has('analytics.read') || set.has('reports.read')) lines.push('See analytics and reports');
+  if (set.has('users.manage')) lines.push('Invite and manage team members');
+  if (set.has('settings.manage')) lines.push('Change company settings');
+  if (set.has('audit.read')) lines.push('View the activity log');
+  return lines;
+}
+
+function hashInviteToken(token: string) {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+function memberInvites() {
+  const db = getDb();
+  if (!Array.isArray(db.memberInvites)) db.memberInvites = [];
+  return db.memberInvites;
+}
+
+function roleLabelForMember(member: { workspaceId: string; roleKey: string; customRoleId?: string }) {
+  const db = getDb();
+  if (member.customRoleId) {
+    const role = db.roles.find((r) => r.id === member.customRoleId && r.workspaceId === member.workspaceId);
+    if (role && !role.isSystem) return role.name;
+  }
+  return member.roleKey === 'admin' ? 'Admin' : member.roleKey === 'client' ? 'Client' : 'Team Member';
+}
+
+/**
+ * Turns the role chosen in the invite form into a membership role.
+ * System roles map to their role key; custom roles are staff roles with their own permissions.
+ */
+function resolveRoleChoice(
+  workspaceId: string,
+  body: { roleId?: unknown; roleKey?: unknown }
+): { roleKey: RoleKey; customRoleId?: string } | { error: string } {
+  const db = getDb();
+  if (body.roleId) {
+    const role = db.roles.find((r) => r.id === String(body.roleId) && r.workspaceId === workspaceId);
+    if (!role) return { error: 'That role no longer exists. Refresh and try again.' };
+    if (role.isSystem && ['admin', 'member', 'client'].includes(role.slug)) {
+      return { roleKey: role.slug as RoleKey };
+    }
+    return { roleKey: 'member', customRoleId: role.id };
+  }
+  const key = String(body.roleKey || 'member');
+  if (!['admin', 'member', 'client'].includes(key)) return { error: 'Choose a valid role.' };
+  return { roleKey: key as RoleKey };
+}
+
+/** Admins can only hand out permissions they hold themselves. */
+function permissionEscalationError(req: AuthedRequest, workspaceId: string, choice: { roleKey: RoleKey; customRoleId?: string }) {
+  const granted = resolveMemberPermissions(workspaceId, {
+    id: 'preview',
+    workspaceId,
+    userId: 'preview',
+    roleKey: choice.roleKey,
+    customRoleId: choice.customRoleId,
+    status: 'active',
+    joinedAt: '',
+  });
+  const own = new Set(req.tenant?.permissions || []);
+  const missing = granted.filter((p) => !own.has(p));
+  return missing.length
+    ? 'You can only give people access you have yourself. Ask the workspace owner to assign this role.'
+    : null;
+}
+
+/** Creates (or replaces) the pending invite for a membership and returns the raw token. */
+function issueInvite(memberId: string, invitedById: string, newAccount: boolean): string {
+  const db = getDb();
+  const member = db.workspaceMembers.find((m) => m.id === memberId)!;
+  const invites = memberInvites();
+  for (let i = invites.length - 1; i >= 0; i--) {
+    if (invites[i].memberId === memberId) invites.splice(i, 1);
+  }
+  const token = crypto.randomBytes(32).toString('base64url');
+  invites.push({
+    id: newId('inv'),
+    workspaceId: member.workspaceId,
+    memberId,
+    userId: member.userId,
+    tokenHash: hashInviteToken(token),
+    invitedById,
+    newAccount,
+    createdAt: new Date().toISOString(),
+    expiresAt: isoDaysFromNow(INVITE_TTL_DAYS),
+  });
+  member.status = 'invited';
+  saveDb();
+  return token;
+}
+
+function sendInviteEmail(memberId: string, token: string, inviterName: string) {
+  const db = getDb();
+  const member = db.workspaceMembers.find((m) => m.id === memberId);
+  const invite = memberInvites().find((i) => i.memberId === memberId);
+  const profile = member && db.profiles.find((p) => p.id === member.userId);
+  const workspace = member && db.workspaces.find((w) => w.id === member.workspaceId);
+  if (!member || !invite || !profile || !workspace) return;
+  if (!isEmailConfigured() && process.env.NODE_ENV !== 'production') {
+    console.log(`[structura] invite link for ${profile.email}: ${appUrl()}/invite/${token}`);
+  }
+  mail(
+    profile.email,
+    emails.accountInvite({
+      name: profile.fullName,
+      inviterName,
+      workspaceName: workspace.name,
+      roleLabel: roleLabelForMember(member),
+      email: profile.email,
+      inviteUrl: `${appUrl()}/invite/${token}`,
+      newAccount: invite.newAccount,
+      accessSummary:
+        member.roleKey === 'admin' && !member.customRoleId
+          ? ['Full access to everything in the workspace']
+          : describePermissions(resolveMemberPermissions(workspace.id, member)),
+      expiresInDays: INVITE_TTL_DAYS,
+    })
+  );
+}
+
+/** Whether this profile already has a login they have used (so they sign in instead of creating one). */
+function profileHasUsableLogin(userId: string) {
+  const db = getDb();
+  const profile = db.profiles.find((p) => p.id === userId);
+  if (!profile) return false;
+  if (profile.platformRole === 'superadmin') return true;
+  return db.workspaceMembers.some((m) => m.userId === userId && m.status === 'active');
+}
+
+function findInviteByToken(token: string) {
+  const db = getDb();
+  if (!/^[A-Za-z0-9_-]{20,200}$/.test(token)) return null;
+  const hash = hashInviteToken(token);
+  const invite = memberInvites().find((i) => i.tokenHash === hash);
+  if (!invite) return null;
+  const member = db.workspaceMembers.find((m) => m.id === invite.memberId);
+  const profile = db.profiles.find((p) => p.id === invite.userId);
+  const workspace = db.workspaces.find((w) => w.id === invite.workspaceId);
+  if (!member || !profile || !workspace || member.status !== 'invited') return null;
+  return { invite, member, profile, workspace, expired: Date.parse(invite.expiresAt) < Date.now() };
+}
+
+/** Sets the Supabase Auth password for an invited person, creating their auth user if needed. */
+async function setInviteePassword(email: string, password: string, fullName: string): Promise<string | null> {
+  const admin = isServerSupabaseAdminConfigured() ? getSupabaseAdminClient() : null;
+  if (!admin) return null; // local development uses the local credential store only
+  const { error } = await admin.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: fullName },
+  });
+  if (!error) return null;
+  if (!/already|registered|exists/i.test(error.message)) return error.message;
+  const { data, error: linkError } = await admin.auth.admin.generateLink({ type: 'magiclink', email });
+  if (linkError || !data?.user) return linkError?.message || 'Could not find your account.';
+  const { error: updateError } = await admin.auth.admin.updateUserById(data.user.id, {
+    password,
+    email_confirm: true,
+    user_metadata: { ...(data.user.user_metadata || {}), full_name: fullName },
+  });
+  return updateError ? updateError.message : null;
+}
+
+app.get('/api/invites/:token', (req, res) => {
+  const found = findInviteByToken(String(req.params.token));
+  if (!found) {
+    return res.status(404).json({
+      error: 'This invitation link is not valid. It may have been used already or cancelled.',
+      code: 'INVITE_NOT_FOUND',
+    });
+  }
+  if (found.expired) {
+    return res.status(410).json({
+      error: 'This invitation has expired. Ask your admin to send a new one.',
+      code: 'INVITE_EXPIRED',
+    });
+  }
+  const db = getDb();
+  const inviter = db.profiles.find((p) => p.id === found.invite.invitedById);
+  const permissions = resolveMemberPermissions(found.workspace.id, found.member);
+  res.json({
+    email: found.profile.email,
+    fullName: found.profile.fullName,
+    workspaceName: found.workspace.name,
+    workspaceLogoUrl: found.workspace.logoUrl,
+    roleLabel: roleLabelForMember(found.member),
+    roleKey: found.member.roleKey,
+    inviterName: inviter?.fullName || 'Your admin',
+    newAccount: found.invite.newAccount && !profileHasUsableLogin(found.profile.id),
+    expiresAt: found.invite.expiresAt,
+    permissions,
+    access:
+      found.member.roleKey === 'admin' && !found.member.customRoleId
+        ? ['Full access to everything in the workspace']
+        : describePermissions(permissions),
+  });
+});
+
+app.post('/api/invites/:token/accept', async (req, res) => {
+  const found = findInviteByToken(String(req.params.token));
+  if (!found) {
+    return res.status(404).json({ error: 'This invitation link is not valid. It may have been used already.' });
+  }
+  if (found.expired) {
+    return res.status(410).json({ error: 'This invitation has expired. Ask your admin to send a new one.' });
+  }
+  const db = getDb();
+  const { invite, member, profile, workspace } = found;
+  const password = String(req.body?.password || '');
+  const creatingLogin = invite.newAccount && !profileHasUsableLogin(profile.id);
+
+  if (creatingLogin) {
+    const fullName = String(req.body?.fullName || profile.fullName).trim().slice(0, 120);
+    if (!fullName) return res.status(400).json({ error: 'Enter your full name.' });
+    if (password.length < 8) return res.status(400).json({ error: 'Choose a password of at least 8 characters.' });
+    const authError = await setInviteePassword(profile.email, password, fullName);
+    if (authError) {
+      console.error('[structura] invite accept: could not set password:', authError);
+      return res.status(400).json({ error: /password/i.test(authError) ? authError : 'We could not create your login. Please try again.' });
+    }
+    profile.fullName = fullName;
+    const jobTitle = String(req.body?.jobTitle || '').trim().slice(0, 120);
+    if (jobTitle) profile.jobTitle = jobTitle;
+    const cred = db.credentials.find((c) => c.userId === profile.id);
+    if (cred) cred.passwordHash = hashPassword(password);
+    else db.credentials.push({ userId: profile.id, passwordHash: hashPassword(password) });
+    // Any other pending invites for this person no longer need a new login.
+    for (const other of memberInvites()) if (other.userId === profile.id) other.newAccount = false;
+  } else {
+    if (!password) return res.status(400).json({ error: 'Enter your Structura password to accept.' });
+    let ok = false;
+    const sb = isServerSupabaseConfigured() ? freshAuthClient() : null;
+    if (sb) {
+      const { data, error } = await sb.auth.signInWithPassword({
+        email: profile.email,
+        password,
+      });
+      ok = !error && Boolean(data.user);
+    }
+    if (!ok && localPasswordsAllowed()) {
+      const cred = db.credentials.find((c) => c.userId === profile.id);
+      ok = Boolean(cred && verifyPassword(password, cred.passwordHash));
+    }
+    if (!ok) return res.status(401).json({ error: 'Incorrect password. Use “Forgot password” on the sign-in page if you need to reset it.' });
+  }
+
+  if (!profile.isActive) profile.isActive = true;
+  member.status = 'active';
+  member.joinedAt = new Date().toISOString();
+  const invites = memberInvites();
+  invites.splice(invites.indexOf(invite), 1);
+  saveDb();
+  logAudit(workspace.id, profile, 'MEMBER_JOINED', 'workspace_member', member.id, {
+    email: profile.email,
+    roleKey: member.roleKey,
+  });
+
+  const inviter = db.profiles.find((p) => p.id === invite.invitedById);
+  if (inviter && inviter.id !== profile.id) {
+    mail(
+      inviter.email,
+      emails.inviteAccepted({
+        inviterName: inviter.fullName,
+        memberName: profile.fullName,
+        memberEmail: profile.email,
+        workspaceName: workspace.name,
+        roleLabel: roleLabelForMember(member),
+      })
+    );
+  }
+
+  const payload = buildSessionPayload(profile.id, workspace.id);
+  if (!payload) return res.status(500).json({ error: 'Your access is ready. Please sign in.' });
+  setSessionCookie(res, profile.id, workspace.id, req);
+  res.json(payload);
+});
+
+app.post(
+  '/api/admin/members/:id/resend-invite',
+  requireWorkspace,
+  requirePermission('users.manage'),
+  (req: AuthedRequest, res) => {
+    const db = getDb();
+    const wsId = req.tenant!.workspace.id;
+    const member = db.workspaceMembers.find((m) => m.id === req.params.id && m.workspaceId === wsId);
+    if (!member) return res.status(404).json({ error: 'Member not found' });
+    if (member.status !== 'invited') return res.status(409).json({ error: 'This person has already joined.' });
+    const previous = memberInvites().find((i) => i.memberId === member.id);
+    const newAccount = previous ? previous.newAccount : !profileHasUsableLogin(member.userId);
+    const token = issueInvite(member.id, req.tenant!.user.id, newAccount);
+    sendInviteEmail(member.id, token, req.tenant!.user.fullName);
+    logAudit(wsId, req.tenant!.user, 'MEMBER_INVITE_RESENT', 'workspace_member', member.id, {});
+    res.json({ ok: true, expiresAt: memberInvites().find((i) => i.memberId === member.id)?.expiresAt });
+  }
+);
+
+app.delete(
+  '/api/admin/members/:id/invite',
+  requireWorkspace,
+  requirePermission('users.manage'),
+  (req: AuthedRequest, res) => {
+    const db = getDb();
+    const wsId = req.tenant!.workspace.id;
+    const idx = db.workspaceMembers.findIndex((m) => m.id === req.params.id && m.workspaceId === wsId);
+    if (idx === -1) return res.status(404).json({ error: 'Member not found' });
+    const member = db.workspaceMembers[idx];
+    if (member.status !== 'invited') {
+      return res.status(409).json({ error: 'This person has already joined. Deactivate them instead.' });
+    }
+    db.workspaceMembers.splice(idx, 1);
+    const invites = memberInvites();
+    for (let i = invites.length - 1; i >= 0; i--) if (invites[i].memberId === member.id) invites.splice(i, 1);
+    saveDb();
+    logAudit(wsId, req.tenant!.user, 'MEMBER_INVITE_CANCELLED', 'workspace_member', member.id, {});
+    res.json({ ok: true });
+  }
+);
+
+// ---------------------------------------------------------------------------
 // CRM & Sales Pipeline Endpoints
 // ---------------------------------------------------------------------------
 app.get(
@@ -2917,6 +3241,9 @@ app.get('/api/admin/overview', requireWorkspace, requireInternalRole, (req: Auth
     .map((m) => ({
       ...m,
       profile: db.profiles.find((p) => p.id === m.userId),
+      roleLabel: roleLabelForMember(m),
+      isOwner: m.userId === req.tenant!.workspace.ownerId,
+      inviteExpiresAt: memberInvites().find((i) => i.memberId === m.id)?.expiresAt,
     }));
   const roles = db.roles.filter((r) => r.workspaceId === wsId);
   const auditLogs =
@@ -2936,70 +3263,70 @@ app.post(
   requireWorkspace,
   requirePermission('users.manage'),
   async (req: AuthedRequest, res) => {
-    const { fullName, email, roleKey, jobTitle } = req.body ?? {};
-    if (!fullName || !email) {
-      return res.status(400).json({ error: 'Name and email required' });
+    const { fullName, email, jobTitle } = req.body ?? {};
+    if (!fullName || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim())) {
+      return res.status(400).json({ error: 'Enter the person’s name and a valid email address.' });
     }
     const db = getDb();
     const wsId = req.tenant!.workspace.id;
     const normalizedEmail = String(email).trim().toLowerCase();
-    if (isStaffRole(String(roleKey || 'member'))) {
+    const choice = resolveRoleChoice(wsId, req.body ?? {});
+    if ('error' in choice) return res.status(400).json({ error: choice.error });
+    const escalation = permissionEscalationError(req, wsId, choice);
+    if (escalation) return res.status(403).json({ error: escalation });
+    if (isStaffRole(choice.roleKey)) {
       const seatError = seatLimitError(wsId);
       if (seatError) return res.status(403).json({ error: seatError, code: 'SEAT_LIMIT_REACHED' });
     }
     let profile = db.profiles.find((p) => p.email.toLowerCase() === normalizedEmail);
-    if (!profile) {
+    if (profile) {
+      const existing = db.workspaceMembers.find((m) => m.workspaceId === wsId && m.userId === profile!.id);
+      if (existing) {
+        return res.status(409).json({
+          error:
+            existing.status === 'invited'
+              ? 'This person already has a pending invitation. Use “Resend invite” instead.'
+              : existing.status === 'deactivated'
+                ? 'This person was deactivated. Reactivate them from the team list instead.'
+                : 'This person is already a member of this workspace.',
+        });
+      }
+    } else {
       profile = {
         id: newId('usr'),
         email: normalizedEmail,
-        fullName: String(fullName).trim(),
-        avatarUrl: '/src/assets/images/avatar_team_member_1795368211947.jpg',
-        jobTitle: String(jobTitle || 'Operations Specialist').trim(),
+        fullName: String(fullName).trim().slice(0, 120),
+        avatarUrl: '',
+        jobTitle: String(jobTitle || '').trim().slice(0, 120),
         phone: '',
-        timezone: 'America/Los_Angeles',
+        timezone: 'Africa/Lagos',
         isActive: true,
         createdAt: new Date().toISOString(),
       };
       db.profiles.push(profile);
-      db.credentials.push({
-        userId: profile.id,
-        passwordHash: hashPassword(randomPassword()),
-      });
     }
-    const exists = db.workspaceMembers.find(
-      (m) => m.workspaceId === wsId && m.userId === profile!.id
-    );
-    if (exists) {
-      return res.status(409).json({ error: 'User is already a member of this workspace' });
-    }
+    const newAccount = !profileHasUsableLogin(profile.id);
     const member = {
       id: newId('wm'),
       workspaceId: wsId,
       userId: profile.id,
-      roleKey: (roleKey || 'member') as 'admin' | 'member' | 'client',
-      status: 'active' as const,
+      roleKey: choice.roleKey,
+      customRoleId: choice.customRoleId,
+      status: 'invited' as const,
       joinedAt: new Date().toISOString(),
     };
     db.workspaceMembers.push(member);
-    saveDb();
+    const token = issueInvite(member.id, req.tenant!.user.id, newAccount);
     logAudit(wsId, req.tenant!.user, 'MEMBER_INVITED', 'workspace_member', member.id, {
       email: normalizedEmail,
       roleKey: member.roleKey,
+      role: roleLabelForMember(member),
     });
-    const setupCode = await ensureAuthAccountWithSetupCode(normalizedEmail, profile.fullName);
-    mail(
-      normalizedEmail,
-      emails.accountInvite({
-        name: profile.fullName,
-        inviterName: req.tenant!.user.fullName,
-        workspaceName: req.tenant!.workspace.name,
-        roleLabel:
-          member.roleKey === 'admin' ? 'Workspace Admin' : member.roleKey === 'client' ? 'Client' : 'Team Member',
-        email: normalizedEmail,
-        code: setupCode,
-      })
-    );
-    res.status(201).json({ member: { ...member, profile } });
+    sendInviteEmail(member.id, token, req.tenant!.user.fullName);
+    res.status(201).json({
+      member: { ...member, profile, roleLabel: roleLabelForMember(member) },
+      emailConfigured: isEmailConfigured(),
+    });
   }
 );
 
@@ -3014,17 +3341,42 @@ app.patch(
       (m) => m.id === req.params.id && m.workspaceId === wsId
     );
     if (!member) return res.status(404).json({ error: 'Member not found' });
-    const nextRole = String(req.body?.roleKey || member.roleKey);
-    const nextStatus = String(req.body?.status || member.status);
+    if (member.userId === req.tenant!.workspace.ownerId) {
+      return res.status(403).json({ error: 'The workspace owner’s access can’t be changed.' });
+    }
+    if (member.userId === req.tenant!.user.id) {
+      return res.status(403).json({ error: 'You can’t change your own access.' });
+    }
+    // Changing someone's role requires holding every permission involved (old and new).
+    let choice: { roleKey: RoleKey; customRoleId?: string } = {
+      roleKey: member.roleKey,
+      customRoleId: member.customRoleId,
+    };
+    if (req.body?.roleId || req.body?.roleKey) {
+      const resolved = resolveRoleChoice(wsId, req.body);
+      if ('error' in resolved) return res.status(400).json({ error: resolved.error });
+      const escalation =
+        permissionEscalationError(req, wsId, resolved) || permissionEscalationError(req, wsId, choice);
+      if (escalation) return res.status(403).json({ error: escalation });
+      choice = resolved;
+    }
+    const requestedStatus = req.body?.status;
+    if (requestedStatus !== undefined && !['active', 'deactivated'].includes(String(requestedStatus))) {
+      return res.status(400).json({ error: 'Invalid status.' });
+    }
+    if (requestedStatus === 'active' && member.status === 'invited') {
+      return res.status(409).json({ error: 'This person hasn’t accepted their invitation yet.' });
+    }
+    const nextStatus = String(requestedStatus || member.status);
     const holdsSeatNow = isStaffRole(member.roleKey) && member.status !== 'deactivated';
-    const holdsSeatAfter = isStaffRole(nextRole) && nextStatus !== 'deactivated';
+    const holdsSeatAfter = isStaffRole(choice.roleKey) && nextStatus !== 'deactivated';
     if (!holdsSeatNow && holdsSeatAfter) {
       const seatError = seatLimitError(wsId);
       if (seatError) return res.status(403).json({ error: seatError, code: 'SEAT_LIMIT_REACHED' });
     }
-    if (req.body?.roleKey) member.roleKey = req.body.roleKey;
-    if (req.body?.status) member.status = req.body.status;
-    if (req.body?.customRoleId !== undefined) member.customRoleId = req.body.customRoleId || undefined;
+    member.roleKey = choice.roleKey;
+    member.customRoleId = choice.customRoleId;
+    if (requestedStatus) member.status = requestedStatus;
     saveDb();
     logAudit(wsId, req.tenant!.user, 'MEMBER_UPDATED', 'workspace_member', member.id, {
       status: member.status,
@@ -3343,18 +3695,9 @@ app.post('/api/superadmin/workspaces', requireSuperAdmin, async (req: AuthedRequ
     companyName: wsName,
     ownerEmail: normalizedEmail,
   });
-  const ownerCode = await ensureAuthAccountWithSetupCode(normalizedEmail, owner.fullName);
-  mail(
-    normalizedEmail,
-    emails.accountInvite({
-      name: owner.fullName,
-      inviterName: 'The Structura team',
-      workspaceName: wsName,
-      roleLabel: 'Workspace Owner',
-      email: normalizedEmail,
-      code: ownerCode,
-    })
-  );
+  const ownerMember = db.workspaceMembers.find((m) => m.workspaceId === wsId && m.userId === owner.id)!;
+  const ownerToken = issueInvite(ownerMember.id, req.auth!.user.id, !profileHasUsableLogin(owner.id));
+  sendInviteEmail(ownerMember.id, ownerToken, 'The Structura team');
   res.status(201).json({ workspace, owner });
 });
 

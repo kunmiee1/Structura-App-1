@@ -7,6 +7,7 @@ import { Component, type ErrorInfo, type ReactNode, useEffect, useState } from '
 import { registerSW } from 'virtual:pwa-register';
 import { AppShell } from './components/app/AppShell';
 import { PublicSite } from './components/public/PublicSite';
+import { InviteAcceptPage, inviteTokenFromPath } from './components/public/InviteAcceptPage';
 import { OfflineIndicator } from './components/ui/PWAControls';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -61,6 +62,7 @@ function StructuraRoot() {
   const [mode, setMode] = useState<'public' | 'app'>(() =>
     appRouteFromPath(window.location.pathname) ? 'app' : 'public'
   );
+  const [inviteToken] = useState(() => inviteTokenFromPath(window.location.pathname));
   const [publicRoute, setPublicRoute] = useState<PublicRoute>(
     () => publicRouteFromPath(window.location.pathname) ?? 'home'
   );
@@ -74,7 +76,7 @@ function StructuraRoot() {
   }, []);
 
   useEffect(() => {
-    if (loading) return;
+    if (loading || inviteToken) return;
     const legacyTab = new URLSearchParams(window.location.search).get('tab');
     const validTabs = [
       'overview',
@@ -133,7 +135,7 @@ function StructuraRoot() {
     window.history.replaceState(null, '', '/');
     setPublicRoute('home');
     setMode('public');
-  }, [loading, session]);
+  }, [loading, session, inviteToken]);
 
   useEffect(() => {
     const syncRoute = () => {
@@ -158,6 +160,10 @@ function StructuraRoot() {
       clearOAuthPendingEnter();
     }
   }, [oauthPendingEnter, session, clearOAuthPendingEnter]);
+
+  if (inviteToken) {
+    return <InviteAcceptPage token={inviteToken} />;
+  }
 
   if (loading) {
     return (

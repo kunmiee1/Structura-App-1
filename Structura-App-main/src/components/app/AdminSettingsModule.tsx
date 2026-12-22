@@ -66,9 +66,53 @@ const ALL_PERMISSIONS: { key: PermissionKey; label: string }[] = [
 ];
 
 interface AdminOverviewResponse {
-  members: (WorkspaceMember & { profile?: Profile })[];
+  members: (WorkspaceMember & {
+    profile?: Profile;
+    roleLabel?: string;
+    isOwner?: boolean;
+    inviteExpiresAt?: string;
+  })[];
   roles: RoleDefinition[];
   auditLogs: AuditLog[];
+}
+
+const ACCESS_AREAS: [string, string][] = [
+  ['clients', 'clients'],
+  ['projects', 'projects'],
+  ['tasks', 'tasks'],
+  ['files', 'files'],
+  ['sops', 'SOPs'],
+  ['chat', 'team messages'],
+  ['crm', 'the sales pipeline'],
+  ['billing', 'billing'],
+  ['invoices', 'invoices'],
+];
+
+function describeAccess(perms: PermissionKey[]): string[] {
+  const set = new Set(perms);
+  const lines: string[] = [];
+  for (const [area, label] of ACCESS_AREAS) {
+    if (set.has(`${area}.write` as PermissionKey)) lines.push(`View and manage ${label}`);
+    else if (set.has(`${area}.read` as PermissionKey)) lines.push(`View ${label}`);
+  }
+  if (set.has('analytics.read') || set.has('reports.read')) lines.push('See analytics and reports');
+  if (set.has('users.manage')) lines.push('Invite and manage team members');
+  if (set.has('settings.manage')) lines.push('Change company settings');
+  if (set.has('audit.read')) lines.push('View the activity log');
+  return lines;
+}
+
+function roleOptionLabel(role: RoleDefinition) {
+  if (role.isSystem && role.slug === 'admin') return 'Admin · full access';
+  if (role.isSystem && role.slug === 'member') return 'Team Member · standard access';
+  if (role.isSystem && role.slug === 'client') return 'Client · client portal only';
+  return `${role.name} · custom role`;
+}
+
+function sortRoles(roles: RoleDefinition[]) {
+  const order = (r: RoleDefinition) =>
+    r.isSystem ? (r.slug === 'member' ? 0 : r.slug === 'admin' ? 1 : 3) : 2;
+  return [...roles].sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name));
 }
 
 export function AdminSettingsModule() {
@@ -103,9 +147,10 @@ export function AdminSettingsModule() {
   const [inviteForm, setInviteForm] = useState({
     fullName: '',
     email: '',
-    jobTitle: 'Operations Consultant',
-    roleKey: 'member' as 'admin' | 'member' | 'client',
+    jobTitle: '',
+    roleId: '',
   });
+  const [memberBusy, setMemberBusy] = useState<string | null>(null);
 
   const [showNewRole, setShowNewRole] = useState(false);
   const [roleForm, setRoleForm] = useState<{
@@ -120,6 +165,14 @@ export function AdminSettingsModule() {
 
   const canCustomBrand = hasFeature('customBranding');
   const canCustomRoles = hasFeature('customRoles');
+  const roleChoices = sortRoles(adminData?.roles || []);
+  const defaultInviteRoleId =
+    roleChoices.find((r) => r.isSystem && r.slug === 'member')?.id || roleChoices[0]?.id || '';
+  const selectedInviteRole = roleChoices.find((r) => r.id === (inviteForm.roleId || defaultInviteRoleId));
+  const memberRoleId = (m: WorkspaceMember) =>
+    m.customRoleId && roleChoices.some((r) => r.id === m.customRoleId && !r.isSystem)
+      ? m.customRoleId
+      : roleChoices.find((r) => r.isSystem && r.slug === m.roleKey)?.id || '';
 
   const load = async () => {
     if (!wsId || session?.activeMembership.roleKey === 'client') return;
@@ -213,14 +266,26 @@ export function AdminSettingsModule() {
     e.preventDefault();
     if (!wsId) return;
     setInviteError(null);
+    const roleId = inviteForm.roleId || defaultInviteRoleId;
+    let emailConfigured = true;
     try {
-      await apiRequest('/api/admin/members', { method: 'POST', body: JSON.stringify(inviteForm) }, wsId);
+      const res = await apiRequest<{ emailConfigured?: boolean }>(
+        '/api/admin/members',
+        { method: 'POST', body: JSON.stringify({ ...inviteForm, roleId }) },
+        wsId
+      );
+      emailConfigured = res.emailConfigured !== false;
     } catch (err) {
       setInviteError(err instanceof Error ? err.message : 'Could not add this member.');
       return;
     }
     setShowInvite(false);
-    setInviteForm({ fullName: '', email: '', jobTitle: 'Operations Consultant', roleKey: 'member' });
+    setSavedMsg(
+      emailConfigured
+        ? `Invitation sent to ${inviteForm.email.trim()}. They’ll get an email to create their login.`
+        : `${inviteForm.fullName.trim()} was added, but email isn’t set up, so no invitation email was sent.`
+    );
+    setInviteForm({ fullName: '', email: '', jobTitle: '', roleId: '' });
     await load();
   };
 
@@ -238,6 +303,39 @@ export function AdminSettingsModule() {
       return;
     }
     await load();
+  };
+
+  const memberAction = async (
+    m: WorkspaceMember,
+    action: 'resend' | 'cancel' | 'role',
+    roleId?: string
+  ) => {
+    if (!wsId) return;
+    setErrorMsg(null);
+    setSavedMsg(null);
+    if (action === 'cancel' && !window.confirm('Cancel this invitation? The link in their email will stop working.')) return;
+    setMemberBusy(m.id);
+    try {
+      if (action === 'resend') {
+        await apiRequest(`/api/admin/members/${m.id}/resend-invite`, { method: 'POST' }, wsId);
+        setSavedMsg('A fresh invitation email is on its way. The old link no longer works.');
+      } else if (action === 'cancel') {
+        await apiRequest(`/api/admin/members/${m.id}/invite`, { method: 'DELETE' }, wsId);
+        setSavedMsg('Invitation cancelled.');
+      } else {
+        await apiRequest(
+          `/api/admin/members/${m.id}`,
+          { method: 'PATCH', body: JSON.stringify({ roleId }) },
+          wsId
+        );
+        setSavedMsg('Access updated. It applies the next time they load a page.');
+      }
+      await load();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Something went wrong.');
+    } finally {
+      setMemberBusy(null);
+    }
   };
 
   const handleCreateRole = async (e: React.FormEvent) => {
@@ -591,22 +689,81 @@ export function AdminSettingsModule() {
                         <p className="font-semibold">{m.profile?.fullName}</p>
                         <p className="text-xs text-[#70555E] dark:text-[#C2A4AE]">{m.profile?.email}</p>
                       </td>
-                      <td className="py-3.5 px-6 capitalize font-semibold text-[#6F1634] dark:text-[#E6C5A3]">
-                        {m.roleKey}
-                      </td>
-                      <td className="hidden sm:table-cell py-3.5 px-6 capitalize text-xs">
-                        {m.status}
-                      </td>
-                      <td className="py-3.5 px-6 text-right">
-                        {can('users.manage') && m.userId !== session?.user.id && (
-                          <button
-                            type="button"
-                            onClick={() => void handleToggleMemberStatus(m)}
-                            className="text-xs font-semibold text-[#8F2246] dark:text-[#D6B08A] hover:underline"
+                      <td className="py-3.5 px-6 font-semibold text-[#6F1634] dark:text-[#E6C5A3]">
+                        {can('users.manage') && !m.isOwner && m.userId !== session?.user.id ? (
+                          <select
+                            value={memberRoleId(m)}
+                            disabled={memberBusy === m.id}
+                            onChange={(e) => void memberAction(m, 'role', e.target.value)}
+                            className="px-3 py-1.5 text-xs font-semibold rounded-full input-surface max-w-[200px]"
+                            aria-label={`Access for ${m.profile?.fullName || 'member'}`}
                           >
-                            {m.status === 'active' ? 'Deactivate' : 'Reactivate'}
-                          </button>
+                            {roleChoices.map((r) => (
+                              <option key={r.id} value={r.id}>
+                                {r.isSystem
+                                  ? r.slug === 'admin'
+                                    ? 'Admin'
+                                    : r.slug === 'client'
+                                      ? 'Client'
+                                      : 'Team Member'
+                                  : r.name}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span className="text-xs">
+                            {m.isOwner ? 'Owner' : m.roleLabel || m.roleKey}
+                          </span>
                         )}
+                      </td>
+                      <td className="hidden sm:table-cell py-3.5 px-6 text-xs">
+                        {m.status === 'invited' ? (
+                          <span className="inline-flex flex-col">
+                            <span className="px-2 py-0.5 rounded-full bg-[#FFF4E5] text-[#8A5A00] dark:bg-[#3A2A10] dark:text-[#F3CF8E] font-semibold w-fit">
+                              Invite pending
+                            </span>
+                            {m.inviteExpiresAt && (
+                              <span className="mt-1 text-[11px] text-[#70555E] dark:text-[#C2A4AE]">
+                                {Date.parse(m.inviteExpiresAt) < Date.now()
+                                  ? 'Link expired'
+                                  : `Expires ${new Date(m.inviteExpiresAt).toLocaleDateString([], { day: 'numeric', month: 'short' })}`}
+                              </span>
+                            )}
+                          </span>
+                        ) : (
+                          <span className="capitalize">{m.status}</span>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-6 text-right whitespace-nowrap">
+                        {can('users.manage') && !m.isOwner && m.userId !== session?.user.id &&
+                          (m.status === 'invited' ? (
+                            <span className="inline-flex gap-3">
+                              <button
+                                type="button"
+                                disabled={memberBusy === m.id}
+                                onClick={() => void memberAction(m, 'resend')}
+                                className="text-xs font-semibold text-[#8F2246] dark:text-[#D6B08A] hover:underline disabled:opacity-50"
+                              >
+                                Resend invite
+                              </button>
+                              <button
+                                type="button"
+                                disabled={memberBusy === m.id}
+                                onClick={() => void memberAction(m, 'cancel')}
+                                className="text-xs font-semibold text-[#70555E] dark:text-[#C2A4AE] hover:underline disabled:opacity-50"
+                              >
+                                Cancel
+                              </button>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => void handleToggleMemberStatus(m)}
+                              className="text-xs font-semibold text-[#8F2246] dark:text-[#D6B08A] hover:underline"
+                            >
+                              {m.status === 'active' ? 'Deactivate' : 'Reactivate'}
+                            </button>
+                          ))}
                       </td>
                     </tr>
                   ))}
@@ -768,7 +925,7 @@ export function AdminSettingsModule() {
               form="invite-member-form"
               className="px-5 py-2 text-sm font-semibold btn-burgundy rounded-full"
             >
-              Add Member
+              Send invitation
             </button>
           </div>
         }
@@ -799,18 +956,52 @@ export function AdminSettingsModule() {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold mb-1.5">Role</label>
-            <OptionPills
-              value={inviteForm.roleKey}
-              onChange={(roleKey) => setInviteForm({ ...inviteForm, roleKey })}
-              columns={3}
-              items={[
-                { value: 'member', label: 'Member', tone: 'sage' },
-                { value: 'admin', label: 'Admin', tone: 'rose' },
-                { value: 'client', label: 'Client', tone: 'lavender' },
-              ]}
+            <label className="block text-xs font-semibold mb-1.5">Job title (optional)</label>
+            <input
+              value={inviteForm.jobTitle}
+              onChange={(e) => setInviteForm({ ...inviteForm, jobTitle: e.target.value })}
+              placeholder="e.g. Accountant"
+              className="w-full px-3.5 py-2.5 text-sm rounded-xl input-surface"
             />
           </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1.5">Access</label>
+            <select
+              value={inviteForm.roleId || defaultInviteRoleId}
+              onChange={(e) => setInviteForm({ ...inviteForm, roleId: e.target.value })}
+              className="w-full px-3.5 py-2.5 text-sm rounded-xl input-surface"
+            >
+              {roleChoices.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {roleOptionLabel(r)}
+                </option>
+              ))}
+            </select>
+            {selectedInviteRole && (
+              <div className="mt-3 rounded-2xl section-cream p-4">
+                <p className="text-xs font-semibold mb-2">They will be able to:</p>
+                <ul className="space-y-1 text-xs text-[#5C434C] dark:text-[#D2B5BF]">
+                  {(selectedInviteRole.isSystem && selectedInviteRole.slug === 'admin'
+                    ? ['Everything in this workspace, including billing, settings and team']
+                    : describeAccess(selectedInviteRole.permissions)
+                  ).map((line) => (
+                    <li key={line} className="flex gap-2">
+                      <span className="text-[#A5264F] dark:text-[#D6B08A]">✓</span>
+                      {line}
+                    </li>
+                  ))}
+                </ul>
+                {!canCustomRoles && (
+                  <p className="mt-3 text-[11px] text-[#70555E] dark:text-[#C2A4AE]">
+                    Need finer control? Custom roles are available on the Scale plan.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+          <p className="text-xs text-[#70555E] dark:text-[#C2A4AE]">
+            We’ll email them a secure link to create their own password. The link expires in 7 days.
+          </p>
         </form>
       </SlideOverDrawer>
 
