@@ -7,7 +7,6 @@ import {
   Folder,
   FolderLock,
   HardDrive,
-  Link2,
   Pencil,
   Plus,
   Search,
@@ -583,7 +582,7 @@ export function FilesModule() {
                         title="Preview"
                         aria-label="Preview file"
                       >
-                        <Link2 className="w-3.5 h-3.5" />
+                        <Eye className="w-3.5 h-3.5" />
                       </button>
                       <button
                         type="button"

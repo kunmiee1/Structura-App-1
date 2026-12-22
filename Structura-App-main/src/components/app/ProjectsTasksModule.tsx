@@ -941,6 +941,7 @@ export function TasksModule({
                           <span>AI</span>
                         </button>
                         <div className={`inline-flex items-center gap-0.5 px-1.5 py-1 rounded-xl ${theme.capsule}`}>
+                          {can('tasks.write') && (
                           <button
                             type="button"
                             onClick={() =>
@@ -955,6 +956,7 @@ export function TasksModule({
                           >
                             <Check className="w-3.5 h-3.5" />
                           </button>
+                          )}
                           {can('tasks.write') && (
                             <button
                               type="button"
@@ -1009,17 +1011,23 @@ export function TasksModule({
                           {memberName(t.assigneeId)} · {t.dueDate}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void handleStatusChange(t.id, 'todo');
-                        }}
-                        className="px-2.5 py-1 rounded-full bg-[#EEF8F2] dark:bg-[#132C20] text-[#1D7A4E] dark:text-[#7CE0AD] text-[11px] font-semibold shrink-0"
-                        title="Reopen task"
-                      >
-                        Done
-                      </button>
+                      {can('tasks.write') ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleStatusChange(t.id, 'todo');
+                          }}
+                          className="px-2.5 py-1 rounded-full bg-[#EEF8F2] dark:bg-[#132C20] text-[#1D7A4E] dark:text-[#7CE0AD] text-[11px] font-semibold shrink-0"
+                          title="Reopen task"
+                        >
+                          Done
+                        </button>
+                      ) : (
+                        <span className="px-2.5 py-1 rounded-full bg-[#EEF8F2] dark:bg-[#132C20] text-[#1D7A4E] dark:text-[#7CE0AD] text-[11px] font-semibold shrink-0">
+                          Done
+                        </span>
+                      )}
                     </div>
                   ))}
                 </div>
