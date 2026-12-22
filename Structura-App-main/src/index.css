@@ -617,3 +617,26 @@
   }
 }
 
+
+/* Auth pages: calm ink buttons and white fields on a soft grey canvas */
+.auth-shell .btn-burgundy {
+  background: #1F0A12;
+  box-shadow: 0 10px 24px -14px rgba(31, 10, 18, 0.6);
+}
+.auth-shell .btn-burgundy:hover {
+  background: #3A0F20;
+  opacity: 1;
+}
+.dark .auth-shell .btn-burgundy {
+  background: #F9EFF2;
+  color: #1F0A12;
+}
+.auth-shell .input-surface {
+  background-color: #FFFFFF;
+  border-color: #E6E6EC;
+  border-radius: 0.9rem;
+}
+.dark .auth-shell .input-surface {
+  background-color: #1C0910;
+  border-color: #3E1A28;
+}

@@ -42,29 +42,29 @@ const ACTION_MODES: {
 }[] = [
   {
     id: 'execute',
-    label: 'Perform Task',
-    hint: 'Draft deliverable',
+    label: 'Do the task',
+    hint: 'Write the finished work',
     icon: Wand2,
     badgeClass: 'bg-[#EAE2FB] text-[#6D28D9] dark:bg-[#2C1D4A] dark:text-[#D7C4FA]',
   },
   {
     id: 'subtasks',
-    label: 'Execution Plan',
-    hint: 'Step checklist',
+    label: 'Plan the steps',
+    hint: 'A simple checklist',
     icon: ListChecks,
     badgeClass: 'bg-[#DCF3E6] text-[#15803D] dark:bg-[#173626] dark:text-[#92E3B5]',
   },
   {
     id: 'client_update',
-    label: 'Client Update',
-    hint: 'Status email',
+    label: 'Client update',
+    hint: 'A ready-to-send email',
     icon: Mail,
     badgeClass: 'bg-[#FDEBD6] text-[#B45309] dark:bg-[#3A2413] dark:text-[#F6C896]',
   },
   {
     id: 'sop_draft',
-    label: 'Turn into SOP',
-    hint: 'Team playbook',
+    label: 'Make an SOP',
+    hint: 'Reusable how-to guide',
     icon: BookOpen,
     badgeClass: 'bg-[#FDE6EC] text-[#A5264F] dark:bg-[#3C1524] dark:text-[#F6B4C8]',
   },
@@ -268,312 +268,242 @@ export function AiTaskAssistantDrawer({
     }
   };
 
+  const activeMode = ACTION_MODES.find((m) => m.id === actionMode) || ACTION_MODES[0];
+  const muted = 'text-[#6B6470] dark:text-[#C2A4AE]';
+
   return (
     <div
-      className="fixed inset-0 z-[75] flex items-end sm:items-stretch sm:justify-end bg-[#1F050E]/55 backdrop-blur-[3px]"
+      className="fixed inset-0 z-[75] flex items-end sm:items-center justify-center bg-[#140309]/45 backdrop-blur-[2px] p-0 sm:p-6"
       role="dialog"
       aria-modal="true"
-      aria-label="AI Task Assistant"
+      aria-label="AI assistant"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="drawer-panel w-full sm:max-w-2xl drawer-surface border shadow-2xl flex flex-col max-h-[94vh] sm:max-h-none sm:h-[calc(100vh-1.5rem)] sm:my-3 sm:mr-3 rounded-t-3xl sm:rounded-3xl overflow-hidden text-[#2E0B18] dark:text-[#F8EFF2]">
-        {/* Mobile grabber */}
-        <div className="sm:hidden pt-2.5 pb-1 flex justify-center drawer-header-surface">
-          <span className="w-10 h-1 rounded-full bg-[#C9A8B2] dark:bg-[#6E3046]" />
-        </div>
-
+      <div className="w-full sm:max-w-[560px] bg-white dark:bg-[#1E0A12] border border-[#ECECF1] dark:border-[#3E1A28] shadow-[0_30px_80px_-30px_rgba(20,3,9,0.45)] flex flex-col max-h-[92vh] rounded-t-[28px] sm:rounded-[28px] overflow-hidden text-[#1F0A12] dark:text-[#F8EFF2]">
         {/* Header */}
-        <div className="px-5 py-4 border-b drawer-header-surface flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="w-10 h-10 rounded-xl bg-[#EAE2FB] dark:bg-[#2C1D4A] text-[#6D28D9] dark:text-[#D7C4FA] border border-[#D5C6F5] dark:border-[#4B337A] flex items-center justify-center shrink-0">
-              <Sparkles className="w-5 h-5" />
+        <div className="px-6 pt-5 pb-4 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2.5">
+            <span className="w-9 h-9 rounded-full bg-[#1F0A12] dark:bg-white text-white dark:text-[#1F0A12] flex items-center justify-center">
+              <Sparkles className="w-4 h-4" />
             </span>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-lg font-semibold truncate">
-                  AI Task Performer
-                </h2>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-[#FAF1E4] text-[#8C5E30] dark:bg-[#342316] dark:text-[#E6C5A3] shrink-0">
-                  Live AI
-                </span>
-              </div>
-              <p className="text-xs text-[#70555E] dark:text-[#C2A4AE] truncate">
-                Execute deliverables, action steps, client updates, or SOP playbooks
-              </p>
+            <div>
+              <h2 className="text-base font-semibold leading-tight">Ask AI</h2>
+              <p className={`text-xs ${muted}`}>Get a task done in one click</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-full text-[#70555E] dark:text-[#C2A4AE] hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
-            aria-label="Close AI Task Assistant"
+            className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-[#F5F5F8] dark:hover:bg-white/10"
+            aria-label="Close"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
-          {/* Task Selector or Custom Task Input */}
-          <div className="rounded-2xl p-4 bg-[#F5F5F8] dark:bg-[#2A111B] border border-[#E8E8EE] dark:border-[#421C2B] space-y-3">
-            {availableTasks.length > 0 && (
+        <div className="flex-1 overflow-y-auto px-6 pb-6 space-y-5">
+          {!result ? (
+            <>
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#70555E] dark:text-[#C2A4AE] mb-1.5">
-                  Target Workspace Task
-                </label>
-                <select
-                  value={selectedTaskId}
-                  onChange={(e) => handleSelectExistingTask(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm font-medium rounded-xl input-surface"
-                >
-                  <option value="">+ Custom ad-hoc task...</option>
-                  {availableTasks.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      [{t.priority.toUpperCase()}] {t.title} (Due {t.dueDate})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {!activeTask ? (
-              <div className="space-y-2.5">
-                <input
-                  value={customTitle}
-                  onChange={(e) => setCustomTitle(e.target.value)}
-                  placeholder="What task should AI help you perform?"
-                  className="w-full px-3.5 py-2.5 text-sm rounded-xl input-surface"
-                />
-                <textarea
-                  rows={2}
-                  value={customDescription}
-                  onChange={(e) => setCustomDescription(e.target.value)}
-                  placeholder="Optional context, client name, or deliverable details..."
-                  className="w-full px-3.5 py-2 text-xs sm:text-sm rounded-xl input-surface"
-                />
-              </div>
-            ) : (
-              <div className="flex items-start justify-between gap-3 pt-1">
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-[#2E0B18] dark:text-[#F8EFF2]">
-                    {activeTask.title}
-                  </p>
-                  <p className="text-xs text-[#70555E] dark:text-[#C2A4AE] mt-0.5 line-clamp-2">
-                    {activeTask.description || 'Ready for AI execution and structured output.'}
-                  </p>
-                </div>
-                <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold capitalize bg-[#FAF0F3] text-[#8F2246] dark:bg-[#3A1624] dark:text-[#F2B5C7] shrink-0">
-                  {activeTask.priority}
-                </span>
-              </div>
-            )}
-          </div>
-
-          {/* 3D Action Mode Grid */}
-          <div className="space-y-2">
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#70555E] dark:text-[#C2A4AE]">
-              Choose how AI should help
-            </p>
-            <div className="grid grid-cols-2 gap-2.5">
-              {ACTION_MODES.map((m) => {
-                const Icon = m.icon;
-                const active = actionMode === m.id;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setActionMode(m.id)}
-                    className={`p-3 rounded-2xl border text-left transition-all flex items-center gap-3 ${
-                      active
-                        ? 'bg-[#FFFFFF] dark:bg-[#321420] border-[#8F2246] dark:border-[#D6B08A] ring-2 ring-[#8F2246]/15 shadow-sm'
-                        : 'bg-[#FAF5EF] dark:bg-[#230D16] border-[#E8E8EE] dark:border-[#3E1A28] hover:border-[#C69C72]'
-                    }`}
+                <label className="block text-xs font-semibold mb-2">Which task?</label>
+                {availableTasks.length > 0 && (
+                  <select
+                    value={selectedTaskId}
+                    onChange={(e) => handleSelectExistingTask(e.target.value)}
+                    className="w-full px-4 py-3 text-sm rounded-2xl input-surface"
                   >
-                    <span className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${m.badgeClass}`}>
-                      <Icon className="w-4 h-4" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-xs sm:text-sm font-semibold truncate">{m.label}</p>
-                      <p className="text-[11px] text-[#70555E] dark:text-[#C2A4AE] truncate">
-                        {m.hint}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+                    {availableTasks.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.title}
+                      </option>
+                    ))}
+                    <option value="">Something else…</option>
+                  </select>
+                )}
+                {!activeTask && (
+                  <input
+                    value={customTitle}
+                    onChange={(e) => setCustomTitle(e.target.value)}
+                    placeholder="Describe what you need done"
+                    className="mt-2 w-full px-4 py-3 text-sm rounded-2xl input-surface"
+                    autoFocus
+                  />
+                )}
+              </div>
 
-          {/* Custom Direction & Execute Bar */}
-          <div className="flex flex-col sm:flex-row gap-2.5">
-            <input
-              value={customInstruction}
-              onChange={(e) => setCustomInstruction(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !running) {
-                  e.preventDefault();
-                  void handleRunAi();
-                }
-              }}
-              placeholder="Optional: Add specific tone, numbers, or instructions..."
-              className="flex-1 min-w-0 px-4 py-2.5 text-sm rounded-full input-surface"
-            />
-            <button
-              type="button"
-              disabled={running}
-              onClick={() => void handleRunAi()}
-              className="px-5 py-2.5 text-sm font-semibold btn-ink rounded-full inline-flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-60 shrink-0"
-            >
-              {running ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Performing...</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="w-4 h-4 text-[#D6B08A] dark:text-[#6F1634]" />
-                  <span>Run AI Now</span>
-                </>
+              <div>
+                <label className="block text-xs font-semibold mb-2">What should AI do?</label>
+                <div className="grid grid-cols-2 gap-2">
+                  {ACTION_MODES.map((m) => {
+                    const Icon = m.icon;
+                    const active = actionMode === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setActionMode(m.id)}
+                        aria-pressed={active}
+                        className={`px-3.5 py-3 rounded-2xl text-left transition-colors flex items-center gap-2.5 border ${
+                          active
+                            ? 'bg-[#1F0A12] text-white border-[#1F0A12] dark:bg-white dark:text-[#1F0A12] dark:border-white'
+                            : 'bg-[#F7F7FA] border-transparent hover:border-[#E4E4EA] dark:bg-white/5 dark:hover:border-white/10'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4 shrink-0" />
+                        <span className="min-w-0">
+                          <span className="block text-sm font-semibold leading-tight">{m.label}</span>
+                          <span className={`block text-[11px] leading-tight mt-0.5 ${active ? 'opacity-70' : muted}`}>
+                            {m.hint}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <input
+                value={customInstruction}
+                onChange={(e) => setCustomInstruction(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !running) {
+                    e.preventDefault();
+                    void handleRunAi();
+                  }
+                }}
+                placeholder="Anything to add? (optional)"
+                className="w-full px-4 py-3 text-sm rounded-2xl input-surface"
+              />
+
+              {error && (
+                <p className="flex items-start gap-2 text-sm text-[#9F1F44] dark:text-[#F6C8D6]">
+                  <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                  {error}
+                </p>
               )}
-            </button>
-          </div>
 
-          {/* Error Display */}
-          {error && (
-            <div className="p-4 rounded-2xl bg-[#FAF0F3] dark:bg-[#3A1624] border border-[#E5B8C6] dark:border-[#6F2640] flex items-start gap-3 text-xs sm:text-sm text-[#6F1634] dark:text-[#F6C8D6]">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <p>{error}</p>
-            </div>
-          )}
+              <button
+                type="button"
+                disabled={running}
+                onClick={() => void handleRunAi()}
+                className="w-full py-3.5 rounded-full text-sm font-semibold btn-burgundy inline-flex items-center justify-center gap-2 disabled:opacity-70"
+              >
+                {running ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                {running ? 'Working on it…' : 'Generate'}
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#F7F7FA] dark:bg-white/5 px-4 py-2.5">
+                <p className={`text-xs truncate ${muted}`}>
+                  <span className="font-semibold text-[#1F0A12] dark:text-white">{activeMode.label}</span>
+                  {' · '}
+                  {activeTask?.title || customTitle}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResult(null);
+                    setSavedBanner(null);
+                    setError(null);
+                  }}
+                  className="text-xs font-semibold text-[#A5264F] dark:text-[#D6B08A] shrink-0"
+                >
+                  Start over
+                </button>
+              </div>
 
-          {/* Saved Confirmation */}
-          {savedBanner && (
-            <div className="p-3.5 rounded-2xl bg-[#FAF2E6] dark:bg-[#322116] border border-[#E5CFAF] dark:border-[#5C3D24] flex items-center gap-2.5 text-xs sm:text-sm font-medium text-[#6E4822] dark:text-[#EED0AE]">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>{savedBanner}</span>
-            </div>
-          )}
-
-          {/* AI Result Output */}
-          {result && (
-            <div className="space-y-4">
-              <div className="rounded-3xl p-5 bg-gradient-to-br from-[#FAF2E6] via-[#FFFFFF] to-[#FAF0F3] dark:from-[#2C101B] dark:via-[#230D16] dark:to-[#2C1A13] border border-[#E3D3C4] dark:border-[#4B2031] space-y-3">
+              <div>
                 <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8F2246] dark:text-[#D6B08A]">
-                      {result.headline}
-                    </p>
-                    <h3 className="text-base sm:text-lg font-semibold mt-0.5">
-                      {result.deliverableTitle}
-                    </h3>
-                  </div>
+                  <h3 className="text-lg font-semibold leading-snug">{result.deliverableTitle}</h3>
                   <button
                     type="button"
                     onClick={() => void handleCopy()}
-                    className="px-3 py-1.5 rounded-full bg-[#FFFFFF] dark:bg-[#321420] border border-[#E8E8EE] dark:border-[#4B2031] text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 hover:border-[#8F2246]"
+                    className="px-3 py-1.5 rounded-full border border-[#ECECF1] dark:border-white/10 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 hover:bg-[#F7F7FA] dark:hover:bg-white/5"
                   >
                     {copied ? <Check className="w-3.5 h-3.5" /> : <ClipboardCopy className="w-3.5 h-3.5" />}
-                    <span>{copied ? 'Copied' : 'Copy'}</span>
+                    {copied ? 'Copied' : 'Copy'}
                   </button>
                 </div>
-
-                <p className="text-xs sm:text-sm text-[#6D4D57] dark:text-[#CAAEB8]">
-                  {result.summary}
-                </p>
-
-                <div className="rounded-2xl bg-[#FFFFFF] dark:bg-[#190810] border border-[#E8DDD1] dark:border-[#3D1827] p-4 max-h-72 overflow-y-auto">
-                  <pre className="whitespace-pre-wrap font-sans text-xs sm:text-sm leading-relaxed text-[#2E0B18] dark:text-[#F4E6EB]">
-                    {result.deliverableContent}
-                  </pre>
+                {result.summary && <p className={`mt-1.5 text-sm ${muted}`}>{result.summary}</p>}
+                <div className="mt-4 rounded-2xl border border-[#ECECF1] dark:border-white/10 p-4 max-h-[40vh] overflow-y-auto">
+                  <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed">{result.deliverableContent}</pre>
                 </div>
               </div>
 
-              {/* Action Steps Checklist */}
               {result.actionSteps.length > 0 && (
-                <div className="bento-card p-4 sm:p-5 space-y-3">
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-8 h-8 rounded-lg bg-[#DCF3E6] text-[#15803D] dark:bg-[#173626] dark:text-[#92E3B5] flex items-center justify-center shrink-0">
-                      <FileText className="w-4 h-4" />
-                    </span>
-                    <h4 className="text-xs sm:text-sm font-semibold">
-                      Execution Checklist
-                    </h4>
-                  </div>
-                  <div className="space-y-2">
+                <div>
+                  <p className="text-xs font-semibold mb-2">Next steps</p>
+                  <ol className="space-y-2">
                     {result.actionSteps.map((step, idx) => (
-                      <div
-                        key={idx}
-                        className="p-3 rounded-2xl bg-[#F5F5F8] dark:bg-[#2B111C] flex items-start justify-between gap-3 text-xs"
-                      >
-                        <div className="flex items-start gap-2.5 min-w-0">
-                          <span className="w-5 h-5 rounded-full bg-[#8F2246] text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
-                            {idx + 1}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="font-semibold text-[#2E0B18] dark:text-[#F8EFF2]">
-                              {step.step}
-                            </p>
-                            <p className="text-[11px] text-[#70555E] dark:text-[#C2A4AE] mt-0.5">
-                              Owner: {step.ownerHint}
-                            </p>
-                          </div>
-                        </div>
-                        <span className="px-2 py-0.5 rounded-full bg-[#FFFFFF] dark:bg-[#3A1624] text-[10px] font-semibold text-[#8C5E30] dark:text-[#E6C5A3] shrink-0 whitespace-nowrap">
-                          {step.eta}
+                      <li key={idx} className="flex items-start gap-3 text-sm">
+                        <span className="w-5 h-5 rounded-full bg-[#F1EFF3] dark:bg-white/10 text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                          {idx + 1}
                         </span>
-                      </div>
+                        <span className="min-w-0">
+                          {step.step}
+                          <span className={`block text-xs ${muted}`}>
+                            {step.ownerHint}
+                            {step.eta ? ` · ${step.eta}` : ''}
+                          </span>
+                        </span>
+                      </li>
                     ))}
-                  </div>
+                  </ol>
                 </div>
               )}
-            </div>
+
+              {error && (
+                <p className="flex items-start gap-2 text-sm text-[#9F1F44] dark:text-[#F6C8D6]">
+                  <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                  {error}
+                </p>
+              )}
+              {savedBanner && (
+                <p className="flex items-center gap-2 text-sm font-medium text-[#1D7A4E] dark:text-[#7CE0AD]">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  {savedBanner}
+                </p>
+              )}
+            </>
           )}
         </div>
 
-        {/* Sticky Action Footer when result exists */}
         {result && (
-          <div className="px-5 py-3.5 border-t border-[#E8E8EE] dark:border-[#3E1A28] bg-[#F7EFE6]/95 dark:bg-[#230C15]/95 pb-safe flex flex-wrap items-center justify-between gap-2 shrink-0">
-            <div className="flex flex-wrap items-center gap-2">
-              {activeTask && (
-                <button
-                  type="button"
-                  disabled={savingAction !== null}
-                  onClick={() => void handleApplyToTask()}
-                  className="px-4 py-2 text-xs font-semibold btn-ink rounded-full inline-flex items-center gap-1.5 disabled:opacity-60"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>
-                    {savingAction === 'task'
-                      ? 'Saving...'
-                      : `Save & Mark ${result.recommendedNextStatus.replace('_', ' ')}`}
-                  </span>
-                </button>
-              )}
-              {activeTask && can('tasks.write') && result.recommendedNextStatus !== 'completed' && (
-                <button
-                  type="button"
-                  disabled={savingAction !== null}
-                  onClick={() => void handleApplyToTask('completed')}
-                  className="px-3.5 py-2 text-xs font-semibold bg-[#FAF1E4] hover:bg-[#F1DFC7] dark:bg-[#342316] text-[#6E4822] dark:text-[#E6C5A3] border border-[#E5CFAF] dark:border-[#5A3A22] rounded-full inline-flex items-center gap-1.5"
-                >
-                  <Check className="w-3.5 h-3.5" />
-                  <span>Save &amp; Complete</span>
-                </button>
-              )}
-              {can('sops.write') && (
-                <button
-                  type="button"
-                  disabled={savingAction !== null}
-                  onClick={() => void handleSaveAsSop()}
-                  className="px-3.5 py-2 text-xs font-semibold bg-[#FFFFFF] hover:bg-[#F5F5F8] dark:bg-[#2D121D] border border-[#E8E8EE] dark:border-[#4B2031] rounded-full inline-flex items-center gap-1.5"
-                >
-                  <BookOpen className="w-3.5 h-3.5 text-[#8F2246] dark:text-[#D6B08A]" />
-                  <span>{savingAction === 'sop' ? 'Saving SOP...' : 'Save as SOP'}</span>
-                </button>
-              )}
-            </div>
+          <div className="px-6 py-4 border-t border-[#F1F1F5] dark:border-white/10 pb-safe flex flex-wrap items-center gap-2 shrink-0">
+            {activeTask && (
+              <button
+                type="button"
+                disabled={savingAction !== null}
+                onClick={() => void handleApplyToTask()}
+                className="px-5 py-2.5 text-sm font-semibold btn-burgundy rounded-full inline-flex items-center gap-2 disabled:opacity-60"
+              >
+                <Send className="w-4 h-4" />
+                {savingAction === 'task' ? 'Saving…' : 'Save to task'}
+              </button>
+            )}
+            {activeTask && can('tasks.write') && result.recommendedNextStatus !== 'completed' && (
+              <button
+                type="button"
+                disabled={savingAction !== null}
+                onClick={() => void handleApplyToTask('completed')}
+                className="px-4 py-2.5 text-sm font-semibold rounded-full border border-[#ECECF1] dark:border-white/10 hover:bg-[#F7F7FA] dark:hover:bg-white/5 inline-flex items-center gap-1.5"
+              >
+                <Check className="w-4 h-4" /> Save &amp; mark done
+              </button>
+            )}
+            {can('sops.write') && (
+              <button
+                type="button"
+                disabled={savingAction !== null}
+                onClick={() => void handleSaveAsSop()}
+                className={`px-3 py-2.5 text-sm font-semibold rounded-full hover:bg-[#F7F7FA] dark:hover:bg-white/5 inline-flex items-center gap-1.5 ${muted}`}
+              >
+                <BookOpen className="w-4 h-4" /> {savingAction === 'sop' ? 'Saving…' : 'Save as SOP'}
+              </button>
+            )}
           </div>
         )}
       </div>

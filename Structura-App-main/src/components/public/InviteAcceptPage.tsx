@@ -37,6 +37,9 @@ export function InviteAcceptPage({ token }: { token: string }) {
     setError(null);
     if (invite.newAccount) {
       if (password.length < 8) return setError('Choose a password of at least 8 characters.');
+      if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
+        return setError('Use both letters and numbers in your password.');
+      }
       if (password !== confirm) return setError('The two passwords don’t match.');
     }
     setBusy(true);
@@ -148,7 +151,7 @@ export function InviteAcceptPage({ token }: { token: string }) {
                           autoComplete="new-password"
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
-                          placeholder="At least 8 characters"
+                          placeholder="8+ characters, letters & numbers"
                           className="w-full pl-4 pr-11 py-2.5 rounded-xl text-sm input-surface"
                         />
                         <button

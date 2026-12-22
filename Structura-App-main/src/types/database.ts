@@ -37,6 +37,8 @@ export interface Profile {
   platformRole?: PlatformRole;
   isActive: boolean;
   createdAt: string;
+  /** Bumped to sign the user out of every device (server-side only). */
+  sessionVersion?: number;
 }
 
 export type PlanFeatureKey =

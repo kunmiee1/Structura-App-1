@@ -34,6 +34,9 @@ import heroWorkspaceImg from '../../assets/images/hero_structura_hq_179539097310
 import commandCentreImg from '../../assets/images/command_centre_editorial_1795390972110.jpg';
 import teamCollabImg from '../../assets/images/team_collaboration_studio_1795390972256.jpg';
 import authBackdropImg from '../../assets/images/auth_workspace_backdrop_1795390971417.jpg';
+import authAvatarA from '../../assets/images/avatar_admin_user_1795368211943.jpg';
+import authAvatarB from '../../assets/images/avatar_team_member_1795368211947.jpg';
+import authAvatarC from '../../assets/images/avatar_client_exec_1795368212225.jpg';
 import studioWorkspaceImg from '../../assets/images/hero_structura_studio_1795368212230.jpg';
 import { useAuth } from '../../context/AuthContext';
 import { ApiError, apiRequest } from '../../lib/api';
@@ -41,7 +44,7 @@ import { formatNaira, formatNairaCompact } from '../../lib/format';
 import type { PublicRoute } from '../../lib/routes';
 import type { PricingPlan } from '../../types/database';
 import { PWAInstallButton } from '../ui/PWAControls';
-import { SegmentedTabs, StructuraWordmark, ThemeTogglePill } from '../ui/StructuraMark';
+import { SegmentedTabs, StructuraMark, StructuraWordmark, ThemeTogglePill } from '../ui/StructuraMark';
 
 type PortalLoginType = 'company' | 'superadmin' | 'client';
 
@@ -653,7 +656,10 @@ export function PublicSite({
     try {
       const res = await apiRequest<{ message: string }>('/api/contact', {
         method: 'POST',
-        body: JSON.stringify(contactForm),
+        body: JSON.stringify({
+          ...contactForm,
+          website: (document.getElementById('contact-website') as HTMLInputElement | null)?.value || '',
+        }),
       });
       setContactStatus({ type: 'ok', text: res.message });
       setContactForm({ name: '', email: '', company: '', message: '' });
@@ -687,6 +693,19 @@ export function PublicSite({
     onNavigate(nextRoute);
     setMobileMenuOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  /** "Book a demo": open the contact page and bring the form into view. */
+  const goToDemoForm = () => {
+    setMobileMenuOpen(false);
+    if (route !== 'contact') onNavigate('contact');
+    window.setTimeout(() => {
+      const form = document.getElementById('contact-form');
+      if (form) {
+        form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        form.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });
+      }
+    }, route === 'contact' ? 0 : 120);
   };
 
   const navigateToSection = (sectionId: string) => {
@@ -804,84 +823,25 @@ export function PublicSite({
      ========================================================================= */
   if (isAuthRoute) {
     return (
-      <div className="min-h-screen grid grid-cols-1 lg:grid-cols-2 bg-white dark:bg-[#16040B] text-[#2A0815] dark:text-[#F9EFF2]">
-        {/* Left Photographic Panel (.auth-side) */}
-        <aside className="hidden lg:flex relative overflow-hidden p-10 xl:p-14 flex-col justify-between text-white">
-          <img
-            src={authBackdropImg}
-            alt="StructuraHQ executive workspace overlooking Victoria Island twilight skyline"
-            referrerPolicy="no-referrer"
-            className="absolute inset-0 w-full h-full object-cover"
-          />
-          <div className="absolute inset-0 gti-photo-scrim" />
-          <div className="absolute inset-0 bg-gradient-to-tr from-[#1E040E]/85 via-[#4B0C23]/40 to-transparent" />
-
-          <div className="relative z-10 flex items-center justify-between gap-4">
-            <button
-              type="button"
-              onClick={() => navigateAndScrollTop('home')}
-              className="text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-lg"
-            >
-              <StructuraWordmark tone="light" heightClass="h-7" />
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateAndScrollTop('home')}
-              className="px-4 py-2 rounded-full bg-white/14 hover:bg-white/24 border border-white/25 text-xs font-semibold text-white backdrop-blur-md transition-colors whitespace-nowrap"
-            >
-              Back to Home
-            </button>
-          </div>
-
-          <div className="relative z-10 max-w-lg">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#D6B08A]">
-              STRUCTURAHQ · BUSINESS OPERATING SYSTEM
-            </p>
-            <h2
-              className="mt-3 font-display font-bold tracking-[-0.035em] leading-[1.06] text-white"
-              style={{ fontSize: 'clamp(2.1rem, 3.2vw, 3.1rem)', textWrap: 'balance' }}
-            >
-              Your business. One organised workspace.
-            </h2>
-            <p className="mt-4 text-sm sm:text-base text-white/80 leading-relaxed">
-              Manage company operations, SuperAdmin subscriptions, and dedicated client portals in Naira from one architectural command centre.
-            </p>
-            <div className="mt-8 pt-6 border-t border-white/20 grid grid-cols-3 gap-4 text-xs text-white/85">
-              <div>
-                <p className="font-bold text-base text-white">₦6,000+</p>
-                <p className="text-white/70 mt-0.5">Monthly NGN plans</p>
-              </div>
-              <div>
-                <p className="font-bold text-base text-white">Up to 5</p>
-                <p className="text-white/70 mt-0.5">Team seats included</p>
-              </div>
-              <div>
-                <p className="font-bold text-base text-white">3 Portals</p>
-                <p className="text-white/70 mt-0.5">Company · SA · Client</p>
-              </div>
-            </div>
-          </div>
-        </aside>
-
-        {/* Right Form Panel (.auth-main) */}
-        <section className="flex flex-col min-h-screen">
+      <div className="auth-shell min-h-screen grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)] bg-[#F4F4F6] dark:bg-[#12040A] text-[#1F0A12] dark:text-[#F9EFF2]">
+        {/* Form panel */}
+        <section className="flex flex-col min-h-screen lg:order-1">
           <div className="flex items-center justify-between gap-4 px-5 sm:px-10 pt-5 pb-3">
             <button
               type="button"
               onClick={() => navigateAndScrollTop('home')}
-              className="lg:hidden text-left"
+              className="text-left"
             >
               <StructuraWordmark tone="auto" heightClass="h-6" />
             </button>
-            <div className="hidden lg:block" />
             <div className="flex items-center gap-3">
               <ThemeTogglePill />
               <button
                 type="button"
                 onClick={() => navigateAndScrollTop('home')}
-                className="lg:hidden text-xs font-semibold text-[#664954] dark:text-[#C9A9B4] hover:text-[#2A0815] dark:hover:text-white whitespace-nowrap"
+                className="text-xs font-semibold text-[#664954] dark:text-[#C9A9B4] hover:text-[#2A0815] dark:hover:text-white whitespace-nowrap"
               >
-                Home
+                ← Back to site
               </button>
             </div>
           </div>
@@ -890,14 +850,11 @@ export function PublicSite({
             <div className="w-full max-w-[440px]">
               {isLoginRoute && (
                 <>
-                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#A5264F] dark:text-[#D6B08A]">
-                    Workspace Access
-                  </p>
-                  <h1 className="mt-1.5 font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#2A0815] dark:text-[#F9EFF2]">
-                    Sign in to StructuraHQ
+                  <h1 className="font-display text-3xl sm:text-[34px] font-bold tracking-tight text-[#1F0A12] dark:text-[#F9EFF2]">
+                    Sign in
                   </h1>
                   <p className="mt-1.5 text-sm text-[#664954] dark:text-[#C9A9B4]">
-                    Use your work email. We'll take you straight to your workspace, client portal or admin console.
+                    Welcome back. Use your work email to continue.
                   </p>
 
                   {authError && (
@@ -1169,7 +1126,7 @@ export function PublicSite({
                         minLength={8}
                         value={signupForm.password}
                         onChange={(e) => setSignupForm({ ...signupForm, password: e.target.value })}
-                        placeholder="Minimum 8 characters"
+                        placeholder="8+ characters, letters & numbers"
                         className="w-full px-4 py-2.5 rounded-xl text-sm input-surface"
                       />
                     </div>
@@ -1249,7 +1206,7 @@ export function PublicSite({
                           autoComplete="new-password"
                           value={newPassword}
                           onChange={(e) => setNewPassword(e.target.value)}
-                          placeholder="At least 8 characters"
+                          placeholder="8+ characters, letters & numbers"
                           className="w-full px-4 py-2.5 rounded-xl text-sm input-surface"
                         />
                       </div>
@@ -1322,6 +1279,67 @@ export function PublicSite({
             </div>
           </div>
         </section>
+        {/* Right brand card (desktop) */}
+        <aside className="hidden lg:flex lg:order-2 p-5 xl:p-7 lg:sticky lg:top-0 lg:h-screen">
+          <div className="relative flex-1 rounded-[36px] overflow-hidden bg-[#0E0407] text-white flex flex-col justify-between gap-8 p-10 xl:p-14 shadow-[0_40px_90px_-40px_rgba(14,4,7,0.65)]">
+            {/* Light streaks & glow */}
+            <div className="pointer-events-none absolute inset-0">
+              <div className="absolute -top-24 -right-24 w-[520px] h-[520px] rounded-full bg-[#A5264F]/25 blur-[120px]" />
+              <div className="absolute bottom-[-180px] left-[-120px] w-[420px] h-[420px] rounded-full bg-[#D6B08A]/10 blur-[110px]" />
+              <div className="absolute top-[-10%] right-[6%] w-[3px] h-[75%] rotate-[38deg] origin-top bg-gradient-to-b from-white/0 via-white/35 to-white/0" />
+              <div className="absolute top-[-10%] right-[12%] w-[14px] h-[60%] rotate-[38deg] origin-top bg-gradient-to-b from-[#D6B08A]/0 via-[#D6B08A]/25 to-[#D6B08A]/0 blur-[2px]" />
+              <div className="absolute bottom-[18%] left-[4%] w-[2px] h-[28%] rotate-[38deg] origin-bottom bg-gradient-to-t from-white/0 via-white/25 to-white/0" />
+              <span className="absolute top-[22%] left-[18%] w-1 h-1 rounded-full bg-white/60" />
+              <span className="absolute top-[12%] left-[64%] w-0.5 h-0.5 rounded-full bg-white/70" />
+              <span className="absolute top-[48%] right-[14%] w-1 h-1 rounded-full bg-[#F6D6E0]/70" />
+            </div>
+
+            {/* Big mark */}
+            <div className="relative flex-1 min-h-[180px] flex items-center justify-center">
+              <div className="absolute w-64 h-64 rounded-full bg-[#A5264F]/35 blur-[70px]" />
+              <StructuraMark className="relative w-32 h-32 xl:w-40 xl:h-40 opacity-90 drop-shadow-[0_30px_40px_rgba(0,0,0,0.6)]" tone="light" />
+            </div>
+
+            <div className="relative z-10">
+              <button
+                type="button"
+                onClick={() => navigateAndScrollTop('home')}
+                className="text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-lg"
+              >
+                <StructuraWordmark tone="light" heightClass="h-6" />
+              </button>
+              <h2 className="mt-6 font-display text-3xl xl:text-[40px] font-bold tracking-tight leading-tight">
+                Welcome to StructuraHQ
+              </h2>
+              <p className="mt-3 max-w-md text-sm text-white/65 leading-relaxed">
+                Tasks, clients, invoices, attendance and your team, organised in one calm workspace built for Nigerian businesses.
+              </p>
+              <p className="mt-4 text-sm text-white/85">Your whole operation, one sign-in away.</p>
+
+              {/* Floating notch card */}
+              <div className="relative mt-8 max-w-[460px]">
+                <div className="rounded-[28px] bg-[#2B2326]/90 backdrop-blur-sm border border-white/5 p-7">
+                  <p className="font-display text-xl font-semibold leading-snug">
+                    Run your company, not your spreadsheets
+                  </p>
+                  <div className="mt-4 flex items-end justify-between gap-6">
+                    <p className="text-sm text-white/70 leading-relaxed max-w-[240px]">
+                      Invite your team, set their access and get paid in Naira with Nomba.
+                    </p>
+                    <div className="flex items-center -space-x-2.5 shrink-0">
+                      {[authAvatarA, authAvatarB, authAvatarC].map((src, i) => (
+                        <img key={i} src={src} alt="" className="w-9 h-9 rounded-full object-cover ring-2 ring-[#2B2326]" />
+                      ))}
+                      <span className="w-9 h-9 rounded-full bg-[#3A3134] ring-2 ring-[#2B2326] text-[11px] font-semibold flex items-center justify-center">
+                        +2
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </aside>
       </div>
     );
   }
@@ -2352,7 +2370,7 @@ export function PublicSite({
                     </button>
                     <button
                       type="button"
-                      onClick={() => navigateAndScrollTop('contact')}
+                      onClick={goToDemoForm}
                       className="px-7 py-3.5 rounded-full bg-white/14 hover:bg-white/22 border border-white/30 text-white backdrop-blur-md text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
                     >
                       <span>Book a Demo</span>
@@ -2539,7 +2557,11 @@ export function PublicSite({
                   </div>
                 )}
 
-                <form onSubmit={handleContactSubmit} className="mt-5 space-y-4">
+                <form id="contact-form" onSubmit={handleContactSubmit} className="mt-5 space-y-4 scroll-mt-28">
+                  <div aria-hidden="true" className="absolute -left-[9999px] w-px h-px overflow-hidden">
+                    <label htmlFor="contact-website">Website</label>
+                    <input id="contact-website" name="website" type="text" tabIndex={-1} autoComplete="off" />
+                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-xs font-semibold text-[#664954] dark:text-[#C9A9B4] mb-1.5">
@@ -2708,7 +2730,7 @@ export function PublicSite({
               <div>
                 <button
                   type="button"
-                  onClick={() => navigateAndScrollTop('contact')}
+                  onClick={goToDemoForm}
                   className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-white hover:text-[#F7F1E8] transition-colors"
                 >
                   <span>Book a demo</span>
@@ -2776,7 +2798,7 @@ export function PublicSite({
                 <li>
                   <button
                     type="button"
-                    onClick={() => navigateAndScrollTop('contact')}
+                    onClick={goToDemoForm}
                     className="hover:text-white transition-colors"
                   >
                     Book a Demo

@@ -34,17 +34,30 @@ export interface AuthedRequest extends Request {
   tenant?: AuthenticatedContext;
 }
 
-function signToken(payload: { userId: string; exp: number }): string {
+type TokenPayload = { userId: string; exp: number; sv?: number };
+
+/** Current session version for a user: bumping it signs the user out on every device. */
+function sessionVersionOf(userId: string): number {
+  const user = getDb().profiles.find((p) => p.id === userId);
+  return user?.sessionVersion ?? 0;
+}
+
+/** Invalidate every existing session for this user (e.g. after a password change). */
+export function revokeUserSessions(user: Profile) {
+  user.sessionVersion = (user.sessionVersion ?? 0) + 1;
+}
+
+function signToken(payload: TokenPayload): string {
   const data = Buffer.from(JSON.stringify(payload)).toString('base64url');
   const sig = crypto.createHmac('sha256', SESSION_SECRET).update(data).digest('base64url');
   return `${data}.${sig}`;
 }
 
 export function createSessionToken(userId: string): string {
-  return signToken({ userId, exp: Date.now() + 1000 * 60 * 60 * 24 * 7 });
+  return signToken({ userId, exp: Date.now() + 1000 * 60 * 60 * 24 * 7, sv: sessionVersionOf(userId) });
 }
 
-function verifyToken(token: string): { userId: string; exp: number } | null {
+function verifyToken(token: string): TokenPayload | null {
   const parts = token.split('.');
   if (parts.length !== 2) return null;
   const [data, sig] = parts;
@@ -53,11 +66,9 @@ function verifyToken(token: string): { userId: string; exp: number } | null {
   const b = Buffer.from(expected);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
   try {
-    const parsed = JSON.parse(Buffer.from(data, 'base64url').toString('utf-8')) as {
-      userId: string;
-      exp: number;
-    };
-    if (!parsed.userId || Date.now() > parsed.exp) return null;
+    const parsed = JSON.parse(Buffer.from(data, 'base64url').toString('utf-8')) as TokenPayload;
+    if (!parsed.userId || typeof parsed.exp !== 'number' || Date.now() > parsed.exp) return null;
+    if ((parsed.sv ?? 0) !== sessionVersionOf(parsed.userId)) return null;
     return parsed;
   } catch {
     return null;
@@ -72,7 +83,13 @@ export function parseCookies(req: Request): Record<string, string> {
     const idx = part.indexOf('=');
     if (idx === -1) continue;
     const key = part.slice(0, idx).trim();
-    const val = decodeURIComponent(part.slice(idx + 1).trim());
+    const raw = part.slice(idx + 1).trim();
+    let val = raw;
+    try {
+      val = decodeURIComponent(raw);
+    } catch {
+      /* malformed cookie value: keep it raw */
+    }
     result[key] = val;
   }
   return result;
@@ -90,13 +107,13 @@ export function setSessionCookie(
   workspaceId?: string,
   req?: Request
 ) {
-  const token = signToken({ userId, exp: Date.now() + 1000 * 60 * 60 * 24 * 7 });
+  const token = signToken({ userId, exp: Date.now() + 1000 * 60 * 60 * 24 * 7, sv: sessionVersionOf(userId) });
   const isHttps = isHttpsRequest(req);
+  if (isHttps) clearLegacyCookies(res);
   const cookieBase = {
-    sameSite: (isHttps ? 'none' : 'lax') as 'none' | 'lax',
+    sameSite: 'lax' as const,
     secure: isHttps,
     path: '/',
-    ...(isHttps ? { partitioned: true } : {}),
   };
   res.cookie(SESSION_COOKIE, token, {
     ...cookieBase,
@@ -112,16 +129,19 @@ export function setSessionCookie(
   }
 }
 
+/** Older builds set SameSite=None; Partitioned cookies. Remove those copies too. */
+function clearLegacyCookies(res: Response) {
+  const legacy = { sameSite: 'none' as const, secure: true, path: '/', partitioned: true };
+  res.clearCookie(SESSION_COOKIE, legacy);
+  res.clearCookie(WORKSPACE_COOKIE, legacy);
+}
+
 export function clearSessionCookies(res: Response, req?: Request) {
   const isHttps = isHttpsRequest(req);
-  const clearOpts = {
-    sameSite: (isHttps ? 'none' : 'lax') as 'none' | 'lax',
-    secure: isHttps,
-    path: '/',
-    ...(isHttps ? { partitioned: true } : {}),
-  };
+  const clearOpts = { sameSite: 'lax' as const, secure: isHttps, path: '/' };
   res.clearCookie(SESSION_COOKIE, clearOpts);
   res.clearCookie(WORKSPACE_COOKIE, clearOpts);
+  if (isHttps) clearLegacyCookies(res);
 }
 
 export function resolveMemberPermissions(

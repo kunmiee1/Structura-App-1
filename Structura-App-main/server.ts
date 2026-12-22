@@ -32,6 +32,7 @@ import type { PermissionKey, PlanFeatureFlags, PlanFeatureKey, RoleKey } from '.
 import {
   clearSessionCookies,
   createSessionToken,
+  revokeUserSessions,
   getOptionalSessionUser,
   logAudit,
   requireAuth,
@@ -58,10 +59,70 @@ import {
   prioritizeWorkspaceDay,
   type AiTaskActionType,
 } from './server/ai.ts';
+import {
+  securityHeaders,
+  apiRateLimit,
+  rateLimit,
+  loginLockedFor,
+  recordLoginFailure,
+  clearLoginFailures,
+  lockedResponse,
+} from './server/security.ts';
 
 const app = express();
 app.set('trust proxy', 1);
+app.disable('x-powered-by');
+app.use(securityHeaders);
+app.use('/api', apiRateLimit);
 app.use(express.json({ limit: '5mb' }));
+
+// Rate limits for sensitive public endpoints (per client IP).
+const MIN = 60_000;
+app.use('/api/auth/login', rateLimit('login', 20, 15 * MIN));
+app.use('/api/auth/signup', rateLimit('signup', 8, 60 * MIN));
+app.use('/api/auth/verify-email', rateLimit('verify', 15, 15 * MIN));
+app.use('/api/auth/resend-code', rateLimit('resend', 6, 15 * MIN));
+app.use('/api/auth/forgot-password', rateLimit('forgot', 6, 15 * MIN));
+app.use('/api/auth/reset-password', rateLimit('reset', 12, 15 * MIN));
+app.use('/api/auth/oauth-session', rateLimit('oauth', 20, 15 * MIN));
+app.use('/api/contact', rateLimit('contact', 5, 60 * MIN));
+app.use('/api/invites', rateLimit('invites', 30, 15 * MIN));
+app.use('/api/ai', rateLimit('ai', 40, 15 * MIN));
+app.use('/api/superadmin/email/send', rateLimit('broadcast', 20, 60 * MIN));
+app.use('/api/payments/initialize', rateLimit('pay', 20, 15 * MIN));
+
+// Reject malformed JSON bodies with a clean 400 instead of a stack trace.
+app.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (err && typeof err === 'object' && 'type' in err) {
+    const type = (err as { type?: string }).type;
+    if (type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid request body.' });
+    if (type === 'entity.too.large') return res.status(413).json({ error: 'Request is too large.' });
+  }
+  next(err);
+});
+
+const COMMON_PASSWORDS = new Set([
+  'password', 'password1', 'password123', '12345678', '123456789', '1234567890', 'qwerty123',
+  'qwertyuiop', '11111111', '00000000', 'abc12345', 'iloveyou1', 'welcome1', 'welcome123',
+  'admin123', 'letmein1', 'passw0rd', 'football1', 'monkey123', 'structura', 'structura1',
+  'structura123', 'nigeria123', 'changeme1',
+]);
+
+/** Returns a message describing what is wrong with a new password, or null if it is acceptable. */
+function passwordProblem(password: string, email?: string): string | null {
+  if (password.length < 8) return 'Choose a password of at least 8 characters.';
+  if (password.length > 128) return 'Passwords can be at most 128 characters.';
+  if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
+    return 'Use both letters and numbers in your password.';
+  }
+  const lower = password.toLowerCase();
+  if (COMMON_PASSWORDS.has(lower)) return 'That password is too common. Please choose another.';
+  const local = (email || '').toLowerCase().split('@')[0];
+  if (local && local.length >= 4 && lower.includes(local)) {
+    return 'Your password should not contain your email address.';
+  }
+  return null;
+}
 
 // ---------------------------------------------------------------------------
 // Per-request app state: load from Supabase (production) and persist changes
@@ -357,9 +418,20 @@ app.get('/api/public/plans', (_req, res) => {
 });
 
 app.post('/api/contact', (req, res) => {
-  const { name, email, company, message } = req.body ?? {};
-  if (!name || !email || !message || !String(email).includes('@')) {
-    return res.status(400).json({ error: 'Please provide a valid name, email, and message.' });
+  const { name, email, company, message, website } = req.body ?? {};
+  // Honeypot: real visitors never fill the hidden "website" field; bots usually do.
+  if (website) return res.status(201).json({ message: 'Thank you. Your inquiry has been recorded.' });
+  if (
+    !name ||
+    !email ||
+    !message ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim()) ||
+    String(name).length > 120 ||
+    String(email).length > 254 ||
+    String(company ?? '').length > 160 ||
+    String(message).length > 5000
+  ) {
+    return res.status(400).json({ error: 'Please provide a valid name, email, and message (up to 5,000 characters).' });
   }
   const db = getDb();
   const inquiry = {
@@ -588,7 +660,9 @@ app.post('/api/auth/login', async (req, res) => {
   if (!email || !password) {
     return res.status(400).json({ error: 'Email and password are required.' });
   }
-  const normalizedEmail = String(email).trim().toLowerCase();
+  const normalizedEmail = String(email).trim().toLowerCase().slice(0, 254);
+  const lockedFor = loginLockedFor(normalizedEmail);
+  if (lockedFor) return lockedResponse(res, lockedFor);
   const db = getDb();
   let user = db.profiles.find((p) => p.email.toLowerCase() === normalizedEmail);
 
@@ -628,9 +702,11 @@ app.post('/api/auth/login', async (req, res) => {
       !cred ||
       !verifyPassword(String(password), cred.passwordHash)
     ) {
+      recordLoginFailure(normalizedEmail);
       return res.status(401).json({ error: 'Incorrect email or password.' });
     }
   }
+  clearLoginFailures(normalizedEmail);
 
   if (!user || !user.isActive) {
     return res.status(403).json({ error: 'This account is deactivated.' });
@@ -668,7 +744,17 @@ app.post('/api/auth/demo-login', (req, res) => {
 app.post('/api/auth/signup', async (req, res) => {
   const { fullName, email, password, workspaceName } = req.body ?? {};
   const normalizedEmail = String(email || '').trim().toLowerCase();
-  if (!fullName || !String(fullName).trim() || !normalizedEmail.includes('@') || String(password || '').length < 8) {
+  const signupPasswordIssue = passwordProblem(String(password || ''), normalizedEmail);
+  if (
+    !fullName ||
+    !String(fullName).trim() ||
+    String(fullName).length > 120 ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) ||
+    signupPasswordIssue
+  ) {
+    if (signupPasswordIssue && fullName && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      return res.status(400).json({ error: signupPasswordIssue });
+    }
     return res.status(400).json({
       error: 'Full name, a valid email, and a password of at least 8 characters are required.',
     });
@@ -893,8 +979,9 @@ app.post('/api/auth/reset-password', async (req, res) => {
   if (!normalizedEmail || !/^\d{6,10}$/.test(code)) {
     return res.status(400).json({ error: 'Enter the code from your email.' });
   }
-  if (String(password || '').length < 8) {
-    return res.status(400).json({ error: 'Your new password must be at least 8 characters.' });
+  const resetPasswordIssue = passwordProblem(String(password || ''), String(email || ''));
+  if (resetPasswordIssue) {
+    return res.status(400).json({ error: resetPasswordIssue });
   }
   const sb = freshAuthClient();
   const admin = isServerSupabaseAdminConfigured() ? getSupabaseAdminClient() : null;
@@ -920,6 +1007,8 @@ app.post('/api/auth/reset-password', async (req, res) => {
     cred.resetToken = undefined;
     cred.resetExpiresAt = undefined;
   }
+  // A password reset signs the account out on every device.
+  revokeUserSessions(profile);
   saveDb();
   mail(profile.email, emails.passwordChanged(profile.fullName));
   if (!profile.isActive) {
@@ -2436,7 +2525,8 @@ app.post('/api/invites/:token/accept', async (req, res) => {
   if (creatingLogin) {
     const fullName = String(req.body?.fullName || profile.fullName).trim().slice(0, 120);
     if (!fullName) return res.status(400).json({ error: 'Enter your full name.' });
-    if (password.length < 8) return res.status(400).json({ error: 'Choose a password of at least 8 characters.' });
+    const invitePasswordIssue = passwordProblem(password, profile.email);
+    if (invitePasswordIssue) return res.status(400).json({ error: invitePasswordIssue });
     const authError = await setInviteePassword(profile.email, password, fullName);
     if (authError) {
       console.error('[structura] invite accept: could not set password:', authError);
@@ -4118,8 +4208,14 @@ app.post(
     return res.json({ result });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'AI task execution failed.';
-    const status = /GEMINI_API_KEY/i.test(message) ? 503 : 502;
-    return res.status(status).json({ error: message });
+    console.error('[structura] AI error:', message);
+    if (/GEMINI_API_KEY/i.test(message)) {
+      return res.status(503).json({
+        error: 'AI is not switched on yet. The platform owner needs to add an AI key before this works.',
+        code: 'AI_NOT_CONFIGURED',
+      });
+    }
+    return res.status(502).json({ error: 'The AI assistant could not finish that request. Please try again in a moment.' });
   }
 });
 
@@ -4173,8 +4269,14 @@ app.post(
     return res.json({ plan });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'AI priority briefing failed.';
-    const status = /GEMINI_API_KEY/i.test(message) ? 503 : 502;
-    return res.status(status).json({ error: message });
+    console.error('[structura] AI error:', message);
+    if (/GEMINI_API_KEY/i.test(message)) {
+      return res.status(503).json({
+        error: 'AI is not switched on yet. The platform owner needs to add an AI key before this works.',
+        code: 'AI_NOT_CONFIGURED',
+      });
+    }
+    return res.status(502).json({ error: 'The AI assistant could not finish that request. Please try again in a moment.' });
   }
 });
 

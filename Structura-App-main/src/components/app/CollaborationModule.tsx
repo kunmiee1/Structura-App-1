@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import {
   Calendar as CalendarIcon,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   ExternalLink,
   Plus,
@@ -17,15 +19,30 @@ import { apiRequest } from '../../lib/api';
 import type { CalendarEvent, ChatMessage, Client, Conversation } from '../../types/database';
 import { OptionPills, SegmentedTabs, SlideOverDrawer } from '../ui/StructuraMark';
 
-const WEEK_DAYS = [
-  { day: 'Sun', num: '22', date: '2026-11-22' },
-  { day: 'Mon', num: '23', date: '2026-11-23' },
-  { day: 'Tue', num: '24', date: '2026-11-24' },
-  { day: 'Wed', num: '25', date: '2026-11-25' },
-  { day: 'Thu', num: '26', date: '2026-11-26' },
-  { day: 'Fri', num: '27', date: '2026-11-27' },
-  { day: 'Sat', num: '28', date: '2026-11-28' },
-];
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** Local YYYY-MM-DD for a date (calendar events are stored as local "YYYY-MM-DDTHH:mm"). */
+function ymd(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function addDays(d: Date, n: number): Date {
+  const next = new Date(d);
+  next.setDate(next.getDate() + n);
+  return next;
+}
+
+function startOfWeek(d: Date): Date {
+  const s = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  s.setDate(s.getDate() - s.getDay());
+  return s;
+}
+
+/** Default new-event slot: tomorrow 10:00–10:45. */
+function defaultEventTimes() {
+  const day = ymd(addDays(new Date(), 1));
+  return { startAt: `${day}T10:00`, endAt: `${day}T10:45` };
+}
 
 const TIMELINE_PALETTE = [
   {
@@ -265,12 +282,12 @@ export function CalendarModule() {
   const [clients, setClients] = useState<Client[]>([]);
   const [view, setView] = useState<'timeline' | 'month'>('timeline');
   const [selectedDay, setSelectedDay] = useState<string>('all');
+  const [cursor, setCursor] = useState<Date>(() => new Date());
   const [showNew, setShowNew] = useState(false);
   const [form, setForm] = useState({
     title: '',
     eventType: 'meeting' as CalendarEvent['eventType'],
-    startAt: '2026-11-26T10:00',
-    endAt: '2026-11-26T10:45',
+    ...defaultEventTimes(),
     clientId: '',
     locationOrLink: 'https://meet.structura.ng/sync',
     notes: '',
@@ -298,8 +315,7 @@ export function CalendarModule() {
     setForm({
       title: '',
       eventType: 'meeting',
-      startAt: '2026-11-26T10:00',
-      endAt: '2026-11-26T10:45',
+      ...defaultEventTimes(),
       clientId: '',
       locationOrLink: 'https://meet.structura.ng/sync',
       notes: '',
@@ -327,7 +343,39 @@ export function CalendarModule() {
     selectedDay === 'all'
       ? sortedEvents
       : sortedEvents.filter((ev) => ev.startAt.startsWith(selectedDay));
-  const nextEvent = sortedEvents[0];
+  const nowKey = ymd(new Date()) + 'T' + new Date().toTimeString().slice(0, 5);
+  const nextEvent = sortedEvents.find((ev) => ev.startAt >= nowKey) || sortedEvents[sortedEvents.length - 1];
+
+  const todayKey = ymd(new Date());
+  const weekStart = startOfWeek(cursor);
+  const weekDays = Array.from({ length: 7 }, (_, i) => {
+    const d = addDays(weekStart, i);
+    return { day: DAY_NAMES[d.getDay()], num: String(d.getDate()), date: ymd(d) };
+  });
+  const monthLabel = cursor.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+  const weekLabel = (() => {
+    const end = addDays(weekStart, 6);
+    const f = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    return `${f(weekStart)} – ${f(end)} ${end.getFullYear()}`;
+  })();
+  const monthFirst = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
+  const daysInMonth = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0).getDate();
+  const monthKey = ymd(monthFirst).slice(0, 7);
+  const monthEventCount = events.filter((e) => e.startAt.startsWith(monthKey)).length;
+  const shift = (dir: -1 | 1) => {
+    setSelectedDay('all');
+    setCursor((c) =>
+      view === 'month' ? new Date(c.getFullYear(), c.getMonth() + dir, 1) : addDays(c, dir * 7)
+    );
+  };
+  const goToday = () => {
+    setSelectedDay('all');
+    setCursor(new Date());
+  };
+  const openNewOn = (date: string) => {
+    setForm((f) => ({ ...f, startAt: `${date}T10:00`, endAt: `${date}T10:45` }));
+    setShowNew(true);
+  };
 
   return (
     <div className="space-y-6">
@@ -337,7 +385,7 @@ export function CalendarModule() {
             Schedule
           </h1>
           <p className="text-sm text-[#70555E] dark:text-[#C2A4AE] mt-0.5 tabular-nums">
-            November 2026 · {meetingCount} meetings · {deadlineCount} milestones
+            {monthLabel} · {meetingCount} meetings · {deadlineCount} milestones
           </p>
         </div>
 
@@ -367,10 +415,34 @@ export function CalendarModule() {
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <CalendarIcon className="w-4 h-4 text-[#8F2246] dark:text-[#D6B08A]" />
-                <span className="text-sm font-semibold text-[#2E0B18] dark:text-[#F8EFF2]">
-                  Nov 2026
+                <span className="text-sm font-semibold text-[#2E0B18] dark:text-[#F8EFF2] tabular-nums">
+                  {weekLabel}
                 </span>
               </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => shift(-1)}
+                  aria-label="Previous week"
+                  className="w-8 h-8 rounded-full text-[#7E636C] hover:bg-[#F7F7FA] dark:hover:bg-[#321420] inline-flex items-center justify-center"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={goToday}
+                  className="px-3 py-1 rounded-full text-xs font-semibold text-[#7E636C] hover:bg-[#F7F7FA] dark:hover:bg-[#321420]"
+                >
+                  Today
+                </button>
+                <button
+                  type="button"
+                  onClick={() => shift(1)}
+                  aria-label="Next week"
+                  className="w-8 h-8 rounded-full text-[#7E636C] hover:bg-[#F7F7FA] dark:hover:bg-[#321420] inline-flex items-center justify-center"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
               <button
                 type="button"
                 onClick={() => setSelectedDay('all')}
@@ -380,13 +452,15 @@ export function CalendarModule() {
                     : 'text-[#7E636C] hover:bg-[#F7F7FA] dark:hover:bg-[#321420]'
                 }`}
               >
-                All week ({sortedEvents.length})
+                All ({sortedEvents.length})
               </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-7 gap-1 sm:gap-2">
-              {WEEK_DAYS.map((w) => {
+              {weekDays.map((w) => {
                 const isActive = selectedDay === w.date;
+                const isToday = w.date === todayKey;
                 const hasEvents = events.some((ev) => ev.startAt.startsWith(w.date));
                 return (
                   <button
@@ -402,7 +476,9 @@ export function CalendarModule() {
                       className={`w-9 h-9 rounded-full flex items-center justify-center text-sm font-semibold tabular-nums transition-all ${
                         isActive
                           ? 'nav-pill-active'
-                          : 'text-[#2E0B18] dark:text-[#F8EFF2]'
+                          : isToday
+                            ? 'ring-1 ring-[#8F2246] text-[#8F2246] dark:ring-[#D6B08A] dark:text-[#D6B08A]'
+                            : 'text-[#2E0B18] dark:text-[#F8EFF2]'
                       }`}
                     >
                       {w.num}
@@ -527,25 +603,71 @@ export function CalendarModule() {
             </div>
           ) : (
             <div className="bento-card p-4 sm:p-6 overflow-x-auto no-scrollbar">
-              <p className="font-display text-base font-semibold text-[#2E0B18] dark:text-[#F8EFF2] mb-4">
-                November 2026
-              </p>
+              <div className="flex items-center justify-between gap-2 mb-4 min-w-[620px]">
+                <p className="font-display text-base font-semibold text-[#2E0B18] dark:text-[#F8EFF2]">
+                  {monthLabel}
+                  <span className="ml-2 text-xs font-medium text-[#7E636C] tabular-nums">
+                    {monthEventCount} event{monthEventCount === 1 ? '' : 's'}
+                  </span>
+                </p>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => shift(-1)}
+                    aria-label="Previous month"
+                    className="w-8 h-8 rounded-full text-[#7E636C] hover:bg-[#F7F7FA] dark:hover:bg-[#321420] inline-flex items-center justify-center"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={goToday}
+                    className="px-3 py-1 rounded-full text-xs font-semibold text-[#7E636C] hover:bg-[#F7F7FA] dark:hover:bg-[#321420]"
+                  >
+                    Today
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => shift(1)}
+                    aria-label="Next month"
+                    className="w-8 h-8 rounded-full text-[#7E636C] hover:bg-[#F7F7FA] dark:hover:bg-[#321420] inline-flex items-center justify-center"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
               <div className="grid grid-cols-7 gap-2 text-xs min-w-[620px]">
                 {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
                   <div key={d} className="font-semibold text-[#7E636C] dark:text-[#C2A4AE] py-1 text-center">
                     {d}
                   </div>
                 ))}
-                {Array.from({ length: 30 }, (_, idx) => {
+                {Array.from({ length: monthFirst.getDay() }, (_, idx) => (
+                  <div key={`pad-${idx}`} aria-hidden="true" />
+                ))}
+                {Array.from({ length: daysInMonth }, (_, idx) => {
                   const day = idx + 1;
-                  const dateStr = `2026-11-${String(day).padStart(2, '0')}`;
+                  const dateStr = `${monthKey}-${String(day).padStart(2, '0')}`;
                   const dayEvents = events.filter((e) => e.startAt.startsWith(dateStr));
+                  const isToday = dateStr === todayKey;
                   return (
                     <div
                       key={day}
-                      className="min-h-[84px] border border-[#E8E8EE] dark:border-[#3E1A28] rounded-2xl p-2 bg-[#F7F7FA] dark:bg-[#1C0A11]"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => openNewOn(dateStr)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          openNewOn(dateStr);
+                        }
+                      }}
+                      title="Add an event on this day"
+                      className={`min-h-[84px] border rounded-2xl p-2 bg-[#F7F7FA] dark:bg-[#1C0A11] cursor-pointer hover:border-[#8F2246]/40 transition-colors ${
+                        isToday ? 'border-[#8F2246] dark:border-[#D6B08A]' : 'border-[#E8E8EE] dark:border-[#3E1A28]'
+                      }`}
                     >
-                      <span className="font-mono text-xs font-semibold text-[#2E0B18] dark:text-[#F8EFF2] tabular-nums">
+                      <span className={`font-mono text-xs font-semibold tabular-nums ${isToday ? 'text-[#8F2246] dark:text-[#D6B08A]' : 'text-[#2E0B18] dark:text-[#F8EFF2]'}`}>
                         {day}
                       </span>
                       <div className="mt-1.5 space-y-1">
