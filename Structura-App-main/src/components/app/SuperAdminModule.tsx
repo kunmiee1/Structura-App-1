@@ -80,7 +80,7 @@ export function SuperAdminModule({
   activeSection,
   onInspectWorkspace,
 }: {
-  activeSection: 'sa_overview' | 'sa_companies' | 'sa_plans' | 'sa_inquiries';
+  activeSection: 'sa_overview' | 'sa_companies' | 'sa_plans' | 'sa_payments' | 'sa_inquiries';
   onInspectWorkspace: (workspaceId: string) => Promise<void>;
 }) {
   const { refreshSession } = useAuth();
@@ -569,7 +569,7 @@ export function SuperAdminModule({
                   Nomba Payments ({transactions.length})
                 </h2>
                 <p className="text-xs text-[#70555E] dark:text-[#C2A4AE]">
-                  Subscription upgrades and invoice settlements verified in Test Mode
+                  Latest subscription and invoice payments · open Payments for the full ledger
                 </p>
               </div>
               <Receipt className="w-5 h-5 text-[#1D7A4E] dark:text-[#7CE0AD]" />
@@ -599,7 +599,7 @@ export function SuperAdminModule({
                         {formatNaira(tx.amountNgn)}
                       </p>
                       <StatusText
-                        label={tx.status}
+                        label={`${tx.status}${tx.mode === 'test' ? ' · test' : ''}`}
                         tone={tx.status === 'success' ? 'success' : 'warning'}
                       />
                     </div>

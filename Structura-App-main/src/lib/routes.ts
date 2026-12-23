@@ -43,6 +43,7 @@ const superadminSlugs: Record<string, string> = {
   sa_overview: 'overview',
   sa_companies: 'companies',
   sa_plans: 'plans',
+  sa_payments: 'payments',
   sa_inquiries: 'inquiries',
   sa_emails: 'emails',
 };

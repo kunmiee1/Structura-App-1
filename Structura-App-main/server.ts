@@ -2959,10 +2959,16 @@ function applySuccessfulPayment(db: DatabaseState, tx: (typeof db.paymentTransac
       };
       db.subscriptions.push(sub);
     } else {
+      // Renewing the same active plan early adds the new period on top of the time left.
+      const remainingEnd = Date.parse(sub.currentPeriodEnd);
+      const extendFrom =
+        sub.planId === planId && sub.status === 'active' && remainingEnd > Date.now() ? remainingEnd : Date.now();
       sub.planId = planId || sub.planId;
       sub.billingCycle = cycle;
       sub.status = 'active';
-      sub.currentPeriodEnd = periodEnd;
+      sub.currentPeriodEnd = new Date(extendFrom + (cycle === 'annual' ? 365 : 30) * 86_400_000)
+        .toISOString()
+        .slice(0, 10);
     }
     subscription = sub;
     logAudit(tx.workspaceId, actor, 'NOMBA_SUBSCRIPTION_UPGRADED', 'subscription', sub.id, {
@@ -2995,6 +3001,24 @@ function applySuccessfulPayment(db: DatabaseState, tx: (typeof db.paymentTransac
       workspaceName: tx.workspaceName,
     })
   );
+  if (tx.purpose === 'subscription_upgrade' && tx.mode === 'live') {
+    const platformAdmins = new Set([
+      ...db.profiles.filter((p) => p.platformRole === 'superadmin' && p.isActive).map((p) => p.email),
+      ...superAdminEmails(),
+    ]);
+    for (const email of platformAdmins) {
+      mail(
+        email,
+        emails.paymentReceivedOwner({
+          ownerName: 'Structura team',
+          payerEmail: `${tx.payerEmail} (${tx.workspaceName})`,
+          description: tx.targetLabel,
+          amount: tx.amountNgn,
+          reference: tx.reference,
+        })
+      );
+    }
+  }
   if (tx.purpose === 'invoice_payment' && ws) {
     for (const admin of workspaceAdmins(db, ws.id)) {
       if (admin.email.toLowerCase() === tx.payerEmail.toLowerCase()) continue;
@@ -3014,12 +3038,22 @@ function applySuccessfulPayment(db: DatabaseState, tx: (typeof db.paymentTransac
 }
 
 /** Ask Nomba about a pending transaction and apply it if paid. */
+const ABANDONED_AFTER_MS = 24 * 60 * 60_000;
+
 async function settleTransaction(db: DatabaseState, tx: (typeof db.paymentTransactions)[number]) {
   if (tx.status === 'success') return { paid: true, subscription: null, invoice: null };
+  const currentMode = nombaMode() === 'live' ? 'live' : 'test';
+  if (tx.mode !== currentMode) {
+    // A test payment can only be checked against Nomba's sandbox, and a live one against live.
+    return { paid: false, subscription: null, invoice: null, status: 'MODE_MISMATCH' };
+  }
   const result = await verifyCheckoutOrder(tx.reference);
+  tx.nombaStatus = result.status;
+  tx.lastCheckedAt = new Date().toISOString();
   if (result.paid) {
     if (result.amountNgn != null && result.amountNgn + 0.01 < tx.amountNgn) {
       tx.status = 'failed';
+      tx.failureReason = `Amount mismatch: paid ₦${result.amountNgn}, expected ₦${tx.amountNgn}`;
       saveDb();
       console.error(`[structura] Nomba amount mismatch for ${tx.reference}: paid ${result.amountNgn}, expected ${tx.amountNgn}`);
       return { paid: false, subscription: null, invoice: null, status: 'AMOUNT_MISMATCH' };
@@ -3027,10 +3061,17 @@ async function settleTransaction(db: DatabaseState, tx: (typeof db.paymentTransa
     const applied = applySuccessfulPayment(db, tx);
     return { paid: true, subscription: applied.subscription, invoice: applied.invoice };
   }
-  if (/FAIL/.test(result.status)) {
+  if (/FAIL|DECLIN|CANCEL|REVERS/.test(result.status)) {
     tx.status = 'failed';
-    saveDb();
+    tx.failureReason = `Nomba reported ${result.status.toLowerCase()}`;
+  } else if (
+    result.status === 'NOT_FOUND' &&
+    Date.now() - Date.parse(tx.createdAt) > ABANDONED_AFTER_MS
+  ) {
+    tx.status = 'failed';
+    tx.failureReason = 'Checkout abandoned (no payment after 24 hours)';
   }
+  saveDb();
   return { paid: false, subscription: null, invoice: null, status: result.status };
 }
 
@@ -3194,6 +3235,10 @@ app.post(
   requireWorkspace,
   requirePermission('billing.write'),
   (req: AuthedRequest, res) => {
+    // Plans change only through a verified payment, or by the platform Super Admin.
+    if (req.tenant!.user.platformRole !== 'superadmin') {
+      return res.status(403).json({ error: 'Plan changes go through checkout. Choose a plan on the Billing page.' });
+    }
     const { planId, billingCycle, status } = req.body ?? {};
     const db = getDb();
     const wsId = req.tenant!.workspace.id;
@@ -3229,6 +3274,9 @@ app.patch(
   requireWorkspace,
   requirePermission('billing.write'),
   (req: AuthedRequest, res) => {
+    if (req.tenant!.user.platformRole !== 'superadmin') {
+      return res.status(403).json({ error: 'Only the platform Super Admin can edit pricing plans.' });
+    }
     const db = getDb();
     const plan = db.pricingPlans.find((p) => p.id === req.params.id);
     if (!plan) return res.status(404).json({ error: 'Plan not found' });
@@ -4032,6 +4080,61 @@ function readBroadcastBody(body: Record<string, unknown>) {
   const ctaUrl = isSafeHttpsUrl(body.ctaUrl) ? String(body.ctaUrl).trim() : '';
   return { subject, headline, body: text, preheader, heroImageUrl, ctaLabel, ctaUrl };
 }
+
+// ---------------------------------------------------------------------------
+// Super Admin: payments ledger
+// ---------------------------------------------------------------------------
+app.get('/api/superadmin/payments', requireSuperAdmin, (req: AuthedRequest, res) => {
+  const db = getDb();
+  const status = String(req.query.status || '');
+  const mode = String(req.query.mode || '');
+  const q = String(req.query.q || '').trim().toLowerCase();
+  const all = db.paymentTransactions;
+  const rows = all.filter(
+    (t) =>
+      (!status || t.status === status) &&
+      (!mode || t.mode === mode) &&
+      (!q ||
+        t.reference.toLowerCase().includes(q) ||
+        t.workspaceName.toLowerCase().includes(q) ||
+        t.payerEmail.toLowerCase().includes(q) ||
+        t.targetLabel.toLowerCase().includes(q))
+  );
+  const sum = (list: typeof all) => list.reduce((s, t) => s + t.amountNgn, 0);
+  const live = all.filter((t) => t.mode === 'live');
+  res.json({
+    gatewayMode: nombaMode(),
+    gatewayConfigured: isNombaConfigured(),
+    totals: {
+      liveCollectedNgn: sum(live.filter((t) => t.status === 'success')),
+      liveSuccessCount: live.filter((t) => t.status === 'success').length,
+      pendingCount: all.filter((t) => t.status === 'pending').length,
+      failedCount: all.filter((t) => t.status === 'failed').length,
+      testCount: all.filter((t) => t.mode === 'test').length,
+    },
+    transactions: rows.slice(0, 500),
+  });
+});
+
+app.post('/api/superadmin/payments/:id/verify', requireSuperAdmin, async (req: AuthedRequest, res) => {
+  const db = getDb();
+  const tx = db.paymentTransactions.find((t) => t.id === req.params.id);
+  if (!tx) return res.status(404).json({ error: 'Payment not found.' });
+  if (!isNombaConfigured()) return res.status(503).json({ error: 'Nomba is not configured.' });
+  try {
+    const result = await settleTransaction(db, tx);
+    if (result.status === 'MODE_MISMATCH') {
+      return res.status(409).json({
+        error: `This is a ${tx.mode} payment, but the gateway is in ${nombaMode()} mode, so it can't be re-checked now.`,
+        transaction: tx,
+      });
+    }
+    res.json({ paid: result.paid, status: tx.status, nombaStatus: tx.nombaStatus, transaction: tx });
+  } catch (err) {
+    console.error('[structura] Super Admin payment verify error:', err);
+    res.status(502).json({ error: 'Could not reach Nomba. Please try again.' });
+  }
+});
 
 app.get('/api/superadmin/email/status', requireSuperAdmin, (_req, res) => {
   res.json({

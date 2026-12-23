@@ -371,6 +371,10 @@ export interface PaymentTransaction {
   checkoutUrl?: string;
   nombaOrderId?: string;
   payerUserId?: string;
+  /** Last status string reported by Nomba. */
+  nombaStatus?: string;
+  lastCheckedAt?: string;
+  failureReason?: string;
 }
 
 export interface NotificationItem {

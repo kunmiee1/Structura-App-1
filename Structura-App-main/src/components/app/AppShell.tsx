@@ -63,6 +63,7 @@ import { ProjectsModule, TasksModule } from './ProjectsTasksModule';
 import { FilesModule, SopsModule } from './SopsFilesModule';
 import { SuperAdminModule } from './SuperAdminModule';
 import { SuperAdminEmailCenter } from './SuperAdminEmailCenter';
+import { SuperAdminPayments } from './SuperAdminPayments';
 import { NombaPaymentReturn } from './NombaCheckoutModal';
 
 interface NavItem {
@@ -104,14 +105,17 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'admin', label: 'Settings', group: 'system', icon: Settings, internalOnly: true },
 ];
 
+type SaTabId = 'sa_overview' | 'sa_companies' | 'sa_plans' | 'sa_payments' | 'sa_inquiries' | 'sa_emails';
+
 const SUPERADMIN_NAV: {
-  id: 'sa_overview' | 'sa_companies' | 'sa_plans' | 'sa_inquiries' | 'sa_emails';
+  id: SaTabId;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
   { id: 'sa_overview', label: 'Overview', icon: ShieldCheck },
   { id: 'sa_companies', label: 'Companies', icon: Building2 },
   { id: 'sa_plans', label: 'Plans', icon: Layers },
+  { id: 'sa_payments', label: 'Payments', icon: CreditCard },
   { id: 'sa_inquiries', label: 'Inquiries', icon: Mail },
   { id: 'sa_emails', label: 'Email Center', icon: Send },
 ];
@@ -142,7 +146,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
     isSuperAdmin ? 'superadmin' : 'workspace'
   );
   const [saTab, setSaTab] = useState<
-    'sa_overview' | 'sa_companies' | 'sa_plans' | 'sa_inquiries' | 'sa_emails'
+    SaTabId
   >(() => {
     const tab = appRouteFromPath(window.location.pathname)?.tab;
     return SUPERADMIN_NAV.find((item) => item.id === tab)?.id ?? 'sa_overview';
@@ -248,7 +252,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
     if (window.location.pathname !== path) window.history.pushState(null, '', path);
   };
   const navigateToSuperadminTab = (
-    tab: 'sa_overview' | 'sa_companies' | 'sa_plans' | 'sa_inquiries' | 'sa_emails'
+    tab: SaTabId
   ) => {
     setSaTab(tab);
     setShellMode('superadmin');
@@ -870,6 +874,8 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
           {shellMode === 'superadmin' ? (
             saTab === 'sa_emails' ? (
               <SuperAdminEmailCenter />
+            ) : saTab === 'sa_payments' ? (
+              <SuperAdminPayments />
             ) : (
               <SuperAdminModule
                 activeSection={saTab}
