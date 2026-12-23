@@ -28,7 +28,7 @@ import {
   verifyCheckoutOrder,
   verifyWebhookSignature,
 } from './server/nomba.ts';
-import type { PermissionKey, PlanFeatureFlags, PlanFeatureKey, RoleKey } from './src/types/database.ts';
+import type { PermissionKey, PlanFeatureFlags, PlanFeatureKey, RoleKey, SupportMessage, SupportTicket } from './src/types/database.ts';
 import {
   clearSessionCookies,
   createSessionToken,
@@ -4080,6 +4080,369 @@ function readBroadcastBody(body: Record<string, unknown>) {
   const ctaUrl = isSafeHttpsUrl(body.ctaUrl) ? String(body.ctaUrl).trim() : '';
   return { subject, headline, body: text, preheader, heroImageUrl, ctaLabel, ctaUrl };
 }
+
+// ---------------------------------------------------------------------------
+// Support: one ticket store shared by workspace users, website visitors and the Super Admin
+// ---------------------------------------------------------------------------
+const SUPPORT_SUBJECT_MAX = 140;
+const SUPPORT_BODY_MAX = 5000;
+
+function supportTickets(db: DatabaseState) {
+  return (db.supportTickets ??= []);
+}
+function supportMessages(db: DatabaseState) {
+  return (db.supportMessages ??= []);
+}
+function hashSupportToken(token: string) {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+function cleanSupportText(value: unknown, max: number) {
+  return String(value ?? '').replace(/\r\n/g, '\n').trim().slice(0, max);
+}
+/** Ticket as sent to clients: never includes visitor token hashes. */
+function publicTicket(t: SupportTicket) {
+  const { visitorTokenHashes: _hidden, ...rest } = t;
+  return rest;
+}
+function ticketThread(db: DatabaseState, ticketId: string) {
+  return supportMessages(db)
+    .filter((m) => m.ticketId === ticketId)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+function nextTicketNumber(db: DatabaseState) {
+  return supportTickets(db).reduce((max, t) => Math.max(max, t.number), 1000) + 1;
+}
+function supportThreadUrl(ticket: SupportTicket, visitorToken?: string) {
+  if (ticket.source === 'workspace') return `${appUrl()}/workspace/support`;
+  return visitorToken ? `${appUrl()}/?support=${encodeURIComponent(visitorToken)}` : appUrl();
+}
+function platformAdminEmails(db: DatabaseState) {
+  return Array.from(
+    new Set([
+      ...db.profiles.filter((p) => p.platformRole === 'superadmin' && p.isActive).map((p) => p.email),
+      ...superAdminEmails(),
+    ])
+  );
+}
+
+function addSupportMessage(
+  db: DatabaseState,
+  ticket: SupportTicket,
+  author: 'requester' | 'staff',
+  authorName: string,
+  body: string
+) {
+  const now = new Date().toISOString();
+  const message: SupportMessage = { id: newId('smsg'), ticketId: ticket.id, author, authorName, body, createdAt: now };
+  supportMessages(db).push(message);
+  const staffHadRead = !ticket.unreadByStaff;
+  ticket.lastMessageAt = now;
+  ticket.updatedAt = now;
+  ticket.lastMessageBy = author;
+  ticket.messageCount = (ticket.messageCount || 0) + 1;
+  if (author === 'requester') {
+    ticket.unreadByStaff = true;
+    if (ticket.status === 'resolved') ticket.status = 'open';
+  } else {
+    ticket.unreadByRequester = true;
+  }
+  return { message, staffHadRead };
+}
+
+/** Email the Structura team about a requester message (always for new tickets; otherwise once per unread burst). */
+function alertSupportTeam(db: DatabaseState, ticket: SupportTicket, body: string, isNewTicket: boolean, staffHadRead: boolean) {
+  if (!isNewTicket && !staffHadRead) return;
+  const to = platformAdminEmails(db);
+  if (!to.length) return;
+  mail(
+    to,
+    emails.supportNewMessageAdmin({
+      ticketNumber: ticket.number,
+      subject: ticket.subject,
+      fromName: ticket.requesterName,
+      fromEmail: ticket.requesterEmail,
+      organization: ticket.workspaceName,
+      message: body,
+      isNewTicket,
+    })
+  );
+}
+
+function canSeeAllWorkspaceTickets(req: AuthedRequest) {
+  return req.tenant!.permissions.includes('users.manage');
+}
+function findWorkspaceTicket(req: AuthedRequest, id: string) {
+  const db = getDb();
+  const ticket = supportTickets(db).find((t) => t.id === id && t.workspaceId === req.tenant!.workspace.id);
+  if (!ticket) return null;
+  if (!canSeeAllWorkspaceTickets(req) && ticket.requesterUserId !== req.tenant!.user.id) return null;
+  return ticket;
+}
+
+// --- Workspace users -------------------------------------------------------
+app.get('/api/support/tickets', requireWorkspace, requireInternalRole, (req: AuthedRequest, res) => {
+  const db = getDb();
+  const wsId = req.tenant!.workspace.id;
+  const all = canSeeAllWorkspaceTickets(req);
+  const tickets = supportTickets(db)
+    .filter((t) => t.workspaceId === wsId && (all || t.requesterUserId === req.tenant!.user.id))
+    .sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt))
+    .map(publicTicket);
+  res.json({ tickets, unread: tickets.filter((t) => t.unreadByRequester).length });
+});
+
+app.post('/api/support/tickets', requireWorkspace, requireInternalRole, (req: AuthedRequest, res) => {
+  const subject = cleanSupportText(req.body?.subject, SUPPORT_SUBJECT_MAX);
+  const body = cleanSupportText(req.body?.message, SUPPORT_BODY_MAX);
+  if (!subject || !body) return res.status(400).json({ error: 'Add a subject and a message.' });
+  const db = getDb();
+  const { user, workspace } = req.tenant!;
+  const now = new Date().toISOString();
+  const ticket: SupportTicket = {
+    id: newId('tkt'),
+    number: nextTicketNumber(db),
+    subject,
+    status: 'open',
+    source: 'workspace',
+    workspaceId: workspace.id,
+    workspaceName: workspace.name,
+    requesterUserId: user.id,
+    requesterName: user.fullName,
+    requesterEmail: user.email,
+    createdAt: now,
+    updatedAt: now,
+    lastMessageAt: now,
+    lastMessageBy: 'requester',
+    unreadByStaff: true,
+    unreadByRequester: false,
+    messageCount: 0,
+  };
+  supportTickets(db).push(ticket);
+  addSupportMessage(db, ticket, 'requester', user.fullName, body);
+  saveDb();
+  logAudit(workspace.id, user, 'SUPPORT_TICKET_CREATED', 'support_ticket', ticket.id, { number: ticket.number });
+  alertSupportTeam(db, ticket, body, true, true);
+  mail(user.email, emails.supportReceived({ name: user.fullName, ticketNumber: ticket.number, subject, threadUrl: supportThreadUrl(ticket) }));
+  res.status(201).json({ ticket: publicTicket(ticket), messages: ticketThread(db, ticket.id) });
+});
+
+app.get('/api/support/tickets/:id', requireWorkspace, requireInternalRole, (req: AuthedRequest, res) => {
+  const ticket = findWorkspaceTicket(req, req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Support request not found.' });
+  const db = getDb();
+  if (ticket.unreadByRequester && ticket.requesterUserId === req.tenant!.user.id) {
+    ticket.unreadByRequester = false;
+    saveDb();
+  }
+  res.json({ ticket: publicTicket(ticket), messages: ticketThread(db, ticket.id) });
+});
+
+app.post('/api/support/tickets/:id/messages', requireWorkspace, requireInternalRole, (req: AuthedRequest, res) => {
+  const ticket = findWorkspaceTicket(req, req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Support request not found.' });
+  const body = cleanSupportText(req.body?.message, SUPPORT_BODY_MAX);
+  if (!body) return res.status(400).json({ error: 'Write a message first.' });
+  const db = getDb();
+  const { staffHadRead } = addSupportMessage(db, ticket, 'requester', req.tenant!.user.fullName, body);
+  saveDb();
+  alertSupportTeam(db, ticket, body, false, staffHadRead);
+  res.status(201).json({ ticket: publicTicket(ticket), messages: ticketThread(db, ticket.id) });
+});
+
+// --- Website visitors (token-based, no account) ----------------------------
+app.use('/api/public/support/start', rateLimit('support-start', 5, 60 * MIN));
+app.use('/api/public/support/resume', rateLimit('support-resume', 5, 60 * MIN));
+app.use('/api/public/support', rateLimit('support', 120, 15 * MIN));
+
+function visitorTicket(req: express.Request) {
+  const token = String(req.headers['x-support-token'] || '').trim();
+  if (!token || token.length < 20 || token.length > 200) return null;
+  const hash = hashSupportToken(token);
+  const db = getDb();
+  return supportTickets(db).find((t) => t.source === 'website' && t.visitorTokenHashes?.includes(hash)) || null;
+}
+function issueVisitorToken(ticket: SupportTicket) {
+  const token = crypto.randomBytes(24).toString('base64url');
+  ticket.visitorTokenHashes = [hashSupportToken(token), ...(ticket.visitorTokenHashes || [])].slice(0, 5);
+  return token;
+}
+
+app.post('/api/public/support/start', (req, res) => {
+  if (req.body?.website) return res.status(201).json({ ok: true }); // bot trap
+  const name = cleanSupportText(req.body?.name, 120);
+  const email = cleanSupportText(req.body?.email, 254).toLowerCase();
+  const body = cleanSupportText(req.body?.message, SUPPORT_BODY_MAX);
+  if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !body) {
+    return res.status(400).json({ error: 'Enter your name, a valid email and a message.' });
+  }
+  const db = getDb();
+  const now = new Date().toISOString();
+  const subject = body.split('\n')[0].slice(0, 80) || 'Website enquiry';
+  const ticket: SupportTicket = {
+    id: newId('tkt'),
+    number: nextTicketNumber(db),
+    subject,
+    status: 'open',
+    source: 'website',
+    requesterName: name,
+    requesterEmail: email,
+    createdAt: now,
+    updatedAt: now,
+    lastMessageAt: now,
+    lastMessageBy: 'requester',
+    unreadByStaff: true,
+    unreadByRequester: false,
+    messageCount: 0,
+  };
+  const token = issueVisitorToken(ticket);
+  supportTickets(db).push(ticket);
+  addSupportMessage(db, ticket, 'requester', name, body);
+  saveDb();
+  alertSupportTeam(db, ticket, body, true, true);
+  mail(email, emails.supportReceived({ name, ticketNumber: ticket.number, subject, threadUrl: supportThreadUrl(ticket, token) }));
+  res.status(201).json({ token, ticket: publicTicket(ticket), messages: ticketThread(db, ticket.id) });
+});
+
+app.get('/api/public/support/thread', (req, res) => {
+  const ticket = visitorTicket(req);
+  if (!ticket) return res.status(404).json({ error: 'Conversation not found.', code: 'SUPPORT_TOKEN_INVALID' });
+  const db = getDb();
+  // ?peek=1 checks for replies without marking them read (chat bubble closed).
+  if (ticket.unreadByRequester && req.query.peek !== '1') {
+    ticket.unreadByRequester = false;
+    saveDb();
+  }
+  res.json({ ticket: publicTicket(ticket), messages: ticketThread(db, ticket.id) });
+});
+
+app.post('/api/public/support/messages', (req, res) => {
+  const ticket = visitorTicket(req);
+  if (!ticket) return res.status(404).json({ error: 'Conversation not found.', code: 'SUPPORT_TOKEN_INVALID' });
+  const body = cleanSupportText(req.body?.message, SUPPORT_BODY_MAX);
+  if (!body) return res.status(400).json({ error: 'Write a message first.' });
+  const db = getDb();
+  const { staffHadRead } = addSupportMessage(db, ticket, 'requester', ticket.requesterName, body);
+  saveDb();
+  alertSupportTeam(db, ticket, body, false, staffHadRead);
+  res.status(201).json({ ticket: publicTicket(ticket), messages: ticketThread(db, ticket.id) });
+});
+
+/** Email fresh links to a visitor's recent conversations. Always answers the same way (no email enumeration). */
+app.post('/api/public/support/resume', (req, res) => {
+  const email = cleanSupportText(req.body?.email, 254).toLowerCase();
+  const generic = { ok: true, message: 'If we have conversations for that email, we just sent you links to them.' };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.json(generic);
+  const db = getDb();
+  const mine = supportTickets(db)
+    .filter((t) => t.source === 'website' && t.requesterEmail === email)
+    .sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt))
+    .slice(0, 5);
+  if (mine.length) {
+    const links = mine.map((t) => ({
+      label: `#${t.number} · ${t.subject} (${t.status.replace('_', ' ')})`,
+      url: supportThreadUrl(t, issueVisitorToken(t)),
+    }));
+    saveDb();
+    mail(email, emails.supportResumeLinks({ name: mine[0].requesterName, links }));
+  }
+  res.json(generic);
+});
+
+// --- Super Admin -----------------------------------------------------------
+app.get('/api/superadmin/support', requireSuperAdmin, (req: AuthedRequest, res) => {
+  const db = getDb();
+  const status = String(req.query.status || '');
+  const q = String(req.query.q || '').trim().toLowerCase();
+  const all = supportTickets(db);
+  const tickets = all
+    .filter(
+      (t) =>
+        (!status || t.status === status) &&
+        (!q ||
+          t.subject.toLowerCase().includes(q) ||
+          t.requesterName.toLowerCase().includes(q) ||
+          t.requesterEmail.toLowerCase().includes(q) ||
+          (t.workspaceName || '').toLowerCase().includes(q) ||
+          String(t.number).includes(q))
+    )
+    .sort((a, b) => Number(b.unreadByStaff) - Number(a.unreadByStaff) || b.lastMessageAt.localeCompare(a.lastMessageAt))
+    .map(publicTicket);
+  res.json({
+    tickets,
+    counts: {
+      open: all.filter((t) => t.status === 'open').length,
+      in_progress: all.filter((t) => t.status === 'in_progress').length,
+      resolved: all.filter((t) => t.status === 'resolved').length,
+      unread: all.filter((t) => t.unreadByStaff).length,
+    },
+  });
+});
+
+app.get('/api/superadmin/support/:id', requireSuperAdmin, (req: AuthedRequest, res) => {
+  const db = getDb();
+  const ticket = supportTickets(db).find((t) => t.id === req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Support request not found.' });
+  if (ticket.unreadByStaff) {
+    ticket.unreadByStaff = false;
+    saveDb();
+  }
+  const workspace = ticket.workspaceId ? db.workspaces.find((w) => w.id === ticket.workspaceId) : undefined;
+  const sub = workspace ? db.subscriptions.find((s) => s.workspaceId === workspace.id) : undefined;
+  const plan = sub ? db.pricingPlans.find((p) => p.id === sub.planId) : undefined;
+  res.json({
+    ticket: publicTicket(ticket),
+    messages: ticketThread(db, ticket.id),
+    organization: workspace
+      ? { id: workspace.id, name: workspace.name, billingEmail: workspace.billingEmail, plan: plan?.name || null, status: sub?.status || null }
+      : null,
+  });
+});
+
+app.post('/api/superadmin/support/:id/messages', requireSuperAdmin, (req: AuthedRequest, res) => {
+  const db = getDb();
+  const ticket = supportTickets(db).find((t) => t.id === req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Support request not found.' });
+  const body = cleanSupportText(req.body?.message, SUPPORT_BODY_MAX);
+  if (!body) return res.status(400).json({ error: 'Write a reply first.' });
+  const staffName = `${req.auth!.user.fullName.split(' ')[0]} from Structura`;
+  addSupportMessage(db, ticket, 'staff', staffName, body);
+  ticket.unreadByStaff = false;
+  if (ticket.status === 'open') ticket.status = 'in_progress';
+  let threadUrl = supportThreadUrl(ticket);
+  if (ticket.source === 'website') threadUrl = supportThreadUrl(ticket, issueVisitorToken(ticket));
+  if (ticket.source === 'workspace' && ticket.workspaceId && ticket.requesterUserId) {
+    db.notifications.unshift({
+      id: newId('ntf'),
+      workspaceId: ticket.workspaceId,
+      userId: ticket.requesterUserId,
+      category: 'support',
+      title: `Structura support replied (#${ticket.number})`,
+      body: body.slice(0, 160),
+      isRead: false,
+      createdAt: new Date().toISOString(),
+    });
+  }
+  saveDb();
+  mail(
+    ticket.requesterEmail,
+    emails.supportReply({ name: ticket.requesterName, ticketNumber: ticket.number, subject: ticket.subject, reply: body, threadUrl })
+  );
+  res.status(201).json({ ticket: publicTicket(ticket), messages: ticketThread(db, ticket.id) });
+});
+
+app.patch('/api/superadmin/support/:id', requireSuperAdmin, (req: AuthedRequest, res) => {
+  const db = getDb();
+  const ticket = supportTickets(db).find((t) => t.id === req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Support request not found.' });
+  const status = req.body?.status;
+  if (!['open', 'in_progress', 'resolved'].includes(status)) {
+    return res.status(400).json({ error: 'Status must be open, in progress or resolved.' });
+  }
+  ticket.status = status;
+  ticket.updatedAt = new Date().toISOString();
+  saveDb();
+  res.json({ ticket: publicTicket(ticket) });
+});
 
 // ---------------------------------------------------------------------------
 // Super Admin: payments ledger

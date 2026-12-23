@@ -10,6 +10,7 @@ import {
   ChevronDown,
   Clock,
   CreditCard,
+  LifeBuoy,
   ExternalLink,
   FolderKanban,
   FolderLock,
@@ -64,6 +65,8 @@ import { FilesModule, SopsModule } from './SopsFilesModule';
 import { SuperAdminModule } from './SuperAdminModule';
 import { SuperAdminEmailCenter } from './SuperAdminEmailCenter';
 import { SuperAdminPayments } from './SuperAdminPayments';
+import { SuperAdminSupport } from './SuperAdminSupport';
+import { SupportModule } from './SupportModule';
 import { NombaPaymentReturn } from './NombaCheckoutModal';
 
 interface NavItem {
@@ -102,10 +105,11 @@ const NAV_ITEMS: NavItem[] = [
     internalOnly: true,
     requiredFeature: 'analytics',
   },
+  { id: 'support', label: 'Support', group: 'system', icon: LifeBuoy, internalOnly: true },
   { id: 'admin', label: 'Settings', group: 'system', icon: Settings, internalOnly: true },
 ];
 
-type SaTabId = 'sa_overview' | 'sa_companies' | 'sa_plans' | 'sa_payments' | 'sa_inquiries' | 'sa_emails';
+type SaTabId = 'sa_overview' | 'sa_companies' | 'sa_plans' | 'sa_payments' | 'sa_support' | 'sa_inquiries' | 'sa_emails';
 
 const SUPERADMIN_NAV: {
   id: SaTabId;
@@ -116,6 +120,7 @@ const SUPERADMIN_NAV: {
   { id: 'sa_companies', label: 'Companies', icon: Building2 },
   { id: 'sa_plans', label: 'Plans', icon: Layers },
   { id: 'sa_payments', label: 'Payments', icon: CreditCard },
+  { id: 'sa_support', label: 'Support', icon: LifeBuoy },
   { id: 'sa_inquiries', label: 'Inquiries', icon: Mail },
   { id: 'sa_emails', label: 'Email Center', icon: Send },
 ];
@@ -145,6 +150,19 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
   const [shellMode, setShellMode] = useState<'superadmin' | 'workspace'>(
     isSuperAdmin ? 'superadmin' : 'workspace'
   );
+  const [supportUnread, setSupportUnread] = useState(0);
+  useEffect(() => {
+    if (!isSuperAdmin) return;
+    const check = () => {
+      if (document.visibilityState !== 'visible') return;
+      apiRequest<{ counts: { unread: number } }>('/api/superadmin/support')
+        .then((r) => setSupportUnread(r.counts.unread))
+        .catch(() => {});
+    };
+    check();
+    const id = window.setInterval(check, 30000);
+    return () => window.clearInterval(id);
+  }, [isSuperAdmin]);
   const [saTab, setSaTab] = useState<
     SaTabId
   >(() => {
@@ -556,8 +574,18 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
                           : 'sidebar-link'
                       }`}
                     >
-                      <Icon className="w-[18px] h-[18px] shrink-0" />
+                      <span className="relative shrink-0">
+                        <Icon className="w-[18px] h-[18px]" />
+                        {item.id === 'sa_support' && supportUnread > 0 && sidebarCollapsed && (
+                          <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#E0446A]" />
+                        )}
+                      </span>
                       {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                      {!sidebarCollapsed && item.id === 'sa_support' && supportUnread > 0 && (
+                        <span className="ml-auto min-w-[20px] h-5 px-1.5 rounded-full bg-[#E0446A] text-white text-[11px] font-bold inline-flex items-center justify-center">
+                          {supportUnread}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -876,6 +904,8 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
               <SuperAdminEmailCenter />
             ) : saTab === 'sa_payments' ? (
               <SuperAdminPayments />
+            ) : saTab === 'sa_support' ? (
+              <SuperAdminSupport />
             ) : (
               <SuperAdminModule
                 activeSection={saTab}
@@ -924,6 +954,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
               {activeTab === 'chat' && <ChatModule />}
               {activeTab === 'calendar' && <CalendarModule />}
               {activeTab === 'attendance' && !isClient && <AttendanceModule />}
+              {activeTab === 'support' && !isClient && <SupportModule />}
               {activeTab === 'billing' && <BillingModule />}
               {activeTab === 'analytics' &&
                 !isClient &&

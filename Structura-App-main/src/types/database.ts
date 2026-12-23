@@ -487,3 +487,39 @@ export interface InviteDetails {
   expiresAt: string;
   permissions: PermissionKey[];
 }
+
+// ---------------------------------------------------------------------------
+// Support (one system for workspace users, website visitors and the Super Admin)
+// ---------------------------------------------------------------------------
+export type SupportStatus = 'open' | 'in_progress' | 'resolved';
+
+export interface SupportTicket {
+  id: string;
+  number: number;
+  subject: string;
+  status: SupportStatus;
+  source: 'workspace' | 'website';
+  workspaceId?: string;
+  workspaceName?: string;
+  requesterUserId?: string;
+  requesterName: string;
+  requesterEmail: string;
+  /** sha256 hashes of website-visitor access tokens (server only, never sent to clients). */
+  visitorTokenHashes?: string[];
+  createdAt: string;
+  updatedAt: string;
+  lastMessageAt: string;
+  lastMessageBy: 'requester' | 'staff';
+  unreadByStaff: boolean;
+  unreadByRequester: boolean;
+  messageCount: number;
+}
+
+export interface SupportMessage {
+  id: string;
+  ticketId: string;
+  author: 'requester' | 'staff';
+  authorName: string;
+  body: string;
+  createdAt: string;
+}

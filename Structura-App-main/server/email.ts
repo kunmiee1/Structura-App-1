@@ -547,6 +547,81 @@ export const emails = {
     };
   },
 
+  supportNewMessageAdmin(opts: {
+    ticketNumber: number;
+    subject: string;
+    fromName: string;
+    fromEmail: string;
+    organization?: string;
+    message: string;
+    isNewTicket: boolean;
+  }): Omit<OutgoingEmail, 'to'> {
+    return {
+      subject: `${opts.isNewTicket ? 'New support request' : 'New reply'} #${opts.ticketNumber}: ${opts.subject}`,
+      html: renderEmail({
+        preheader: `${opts.fromName} wrote to Structura support.`,
+        eyebrow: opts.isNewTicket ? 'New support request' : 'Customer replied',
+        title: opts.subject,
+        bodyHtml: p(`<strong>${escapeHtml(opts.fromName)}</strong> wrote:`) + textToHtml(opts.message),
+        cta: { label: 'Open support inbox', url: `${appUrl()}/superadmin/support` },
+        details: [
+          { label: 'Ticket', value: `#${opts.ticketNumber}` },
+          { label: 'From', value: `${opts.fromName} <${opts.fromEmail}>` },
+          { label: 'Organization', value: opts.organization || 'Website visitor' },
+        ],
+      }),
+    };
+  },
+
+  supportReceived(opts: { name: string; ticketNumber: number; subject: string; threadUrl: string }) {
+    return {
+      subject: `We got your message (#${opts.ticketNumber})`,
+      html: renderEmail({
+        eyebrow: 'Structura support',
+        title: 'Thanks, we have your message',
+        bodyHtml:
+          p(`Hi ${escapeHtml(opts.name)},`) +
+          p(
+            `Your request <strong>#${opts.ticketNumber} · ${escapeHtml(
+              opts.subject
+            )}</strong> is with our team. We usually reply within one business day, and we'll email you when we do.`
+          ),
+        cta: { label: 'View conversation', url: opts.threadUrl },
+      }),
+    };
+  },
+
+  supportReply(opts: { name: string; ticketNumber: number; subject: string; reply: string; threadUrl: string }) {
+    return {
+      subject: `Re: ${opts.subject} (#${opts.ticketNumber})`,
+      html: renderEmail({
+        preheader: 'Structura support replied to your request.',
+        eyebrow: 'Structura support replied',
+        title: opts.subject,
+        bodyHtml: p(`Hi ${escapeHtml(opts.name)},`) + textToHtml(opts.reply),
+        cta: { label: 'Reply in Structura', url: opts.threadUrl },
+        details: [{ label: 'Ticket', value: `#${opts.ticketNumber}` }],
+      }),
+    };
+  },
+
+  supportResumeLinks(opts: { name: string; links: { label: string; url: string }[] }) {
+    return {
+      subject: 'Your Structura support conversations',
+      html: renderEmail({
+        eyebrow: 'Structura support',
+        title: 'Pick up where you left off',
+        bodyHtml:
+          p(`Hi ${escapeHtml(opts.name)},`) +
+          p('Here are your recent support conversations. Each link opens the chat on this device.') +
+          opts.links
+            .map((l) => p(`<a href="${escapeHtml(l.url)}" style="color:${BRAND.primary};font-weight:600;">${escapeHtml(l.label)}</a>`))
+            .join('') +
+          p('If you did not ask for this, you can ignore this email.'),
+      }),
+    };
+  },
+
   contactInquiryAdmin(opts: { name: string; email: string; company?: string; message: string }) {
     return {
       subject: `New inquiry from ${opts.name}${opts.company ? ` (${opts.company})` : ''}`,

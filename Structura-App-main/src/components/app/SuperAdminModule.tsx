@@ -80,7 +80,7 @@ export function SuperAdminModule({
   activeSection,
   onInspectWorkspace,
 }: {
-  activeSection: 'sa_overview' | 'sa_companies' | 'sa_plans' | 'sa_payments' | 'sa_inquiries';
+  activeSection: 'sa_overview' | 'sa_companies' | 'sa_plans' | 'sa_payments' | 'sa_support' | 'sa_inquiries';
   onInspectWorkspace: (workspaceId: string) => Promise<void>;
 }) {
   const { refreshSession } = useAuth();

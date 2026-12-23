@@ -42,6 +42,7 @@ import { useAuth } from '../../context/AuthContext';
 import { ApiError, apiRequest } from '../../lib/api';
 import { formatNaira, formatNairaCompact } from '../../lib/format';
 import { ChargedInNairaNote, CurrencySwitcher, useCurrency } from '../../context/CurrencyContext';
+import { SupportWidget } from './SupportWidget';
 import type { PublicRoute } from '../../lib/routes';
 import type { PricingPlan } from '../../types/database';
 import { PWAInstallButton } from '../ui/PWAControls';
@@ -2843,6 +2844,7 @@ export function PublicSite({
           </div>
         </div>
       </footer>
+      <SupportWidget />
     </div>
   );
 }

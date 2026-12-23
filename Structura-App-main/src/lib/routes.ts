@@ -29,6 +29,7 @@ const workspaceSlugs: Record<string, string> = {
   projects: 'projects',
   calendar: 'calendar',
   attendance: 'attendance',
+  support: 'support',
   chat: 'messages',
   crm: 'pipeline',
   clients: 'clients',
@@ -44,6 +45,7 @@ const superadminSlugs: Record<string, string> = {
   sa_companies: 'companies',
   sa_plans: 'plans',
   sa_payments: 'payments',
+  sa_support: 'support',
   sa_inquiries: 'inquiries',
   sa_emails: 'emails',
 };
