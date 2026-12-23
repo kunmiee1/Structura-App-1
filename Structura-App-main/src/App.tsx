@@ -10,6 +10,7 @@ import { PublicSite } from './components/public/PublicSite';
 import { InviteAcceptPage, inviteTokenFromPath } from './components/public/InviteAcceptPage';
 import { OfflineIndicator } from './components/ui/PWAControls';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { CurrencyProvider } from './context/CurrencyContext';
 import { ThemeProvider } from './context/ThemeContext';
 import {
   appPathForTab,
@@ -225,7 +226,9 @@ export default function App() {
     <AppErrorBoundary>
       <ThemeProvider>
         <AuthProvider>
-          <StructuraRoot />
+          <CurrencyProvider>
+            <StructuraRoot />
+          </CurrencyProvider>
         </AuthProvider>
       </ThemeProvider>
     </AppErrorBoundary>

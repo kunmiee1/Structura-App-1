@@ -18,6 +18,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest } from '../../lib/api';
 import { formatNaira, formatNairaCompact } from '../../lib/format';
+import { ChargedInNairaNote, CurrencySwitcher, useCurrency } from '../../context/CurrencyContext';
 import {
   downloadInvoicePdf,
   downloadInvoicePng,
@@ -61,6 +62,7 @@ export function BillingModule() {
 
   const [tab, setTab] = useState<'invoices' | 'profile' | 'subscription'>('invoices');
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
+  const { formatPrice } = useCurrency();
   const [showCreateInvoice, setShowCreateInvoice] = useState(false);
   const [inspectedInvoiceId, setInspectedInvoiceId] = useState<string | null>(null);
   const [checkoutTarget, setCheckoutTarget] = useState<NombaCheckoutTarget | null>(null);
@@ -629,7 +631,9 @@ export function BillingModule() {
                 Renews {subscription?.currentPeriodEnd || 'Monthly'} · Payments by Nomba
               </p>
             </div>
-            <div className="inline-flex items-center p-1 rounded-full bg-[#FFFFFF] dark:bg-[#230D16] border border-[#E8E8EE] dark:border-[#421C2B] self-start">
+            <div className="flex flex-wrap items-center gap-3 self-start">
+            <CurrencySwitcher />
+            <div className="inline-flex items-center p-1 rounded-full bg-[#FFFFFF] dark:bg-[#230D16] border border-[#E8E8EE] dark:border-[#421C2B]">
               {(['monthly', 'annual'] as const).map((c) => (
                 <button
                   key={c}
@@ -643,7 +647,9 @@ export function BillingModule() {
                 </button>
               ))}
             </div>
+            </div>
           </div>
+          <ChargedInNairaNote />
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {plans.map((p, idx) => {
@@ -675,7 +681,7 @@ export function BillingModule() {
                       {p.audience}
                     </p>
                     <p className="mt-5 text-3xl font-bold tabular-nums">
-                      {formatNaira(price)}
+                      {formatPrice(price)}
                       <span
                         className={`text-xs font-normal ${
                           isCurrent ? 'text-white/75' : 'text-[#6C525B] dark:text-[#C6A8B2]'

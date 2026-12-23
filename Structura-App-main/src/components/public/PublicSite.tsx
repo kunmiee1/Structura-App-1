@@ -41,6 +41,7 @@ import studioWorkspaceImg from '../../assets/images/hero_structura_studio_179536
 import { useAuth } from '../../context/AuthContext';
 import { ApiError, apiRequest } from '../../lib/api';
 import { formatNaira, formatNairaCompact } from '../../lib/format';
+import { ChargedInNairaNote, CurrencySwitcher, useCurrency } from '../../context/CurrencyContext';
 import type { PublicRoute } from '../../lib/routes';
 import type { PricingPlan } from '../../types/database';
 import { PWAInstallButton } from '../ui/PWAControls';
@@ -380,6 +381,7 @@ export function PublicSite({
     useAuth();
   const [plans, setPlans] = useState<PricingPlan[]>([]);
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
+  const { formatPrice } = useCurrency();
   const [showcaseMode, setShowcaseMode] = useState<'overview' | 'tasks' | 'billing'>('overview');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -770,7 +772,7 @@ export function PublicSite({
 
                 <div className="mt-6 pb-6 border-b border-[#EFE3E7] dark:border-[#341120] flex items-baseline gap-1.5">
                   <span className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#2A0815] dark:text-[#F9EFF2] tabular-nums">
-                    {formatNaira(displayPrice)}
+                    {formatPrice(displayPrice)}
                   </span>
                   <span className="text-sm font-medium text-[#664954] dark:text-[#C9A9B4]">
                     / month
@@ -779,7 +781,7 @@ export function PublicSite({
 
                 {billingCycle === 'annual' && (
                   <p className="mt-2 text-xs font-semibold text-[#A5264F] dark:text-[#D6B08A] tabular-nums">
-                    Billed annually ({formatNaira(displayPrice * 12)} / year)
+                    Billed annually ({formatPrice(displayPrice * 12)} / year)
                   </p>
                 )}
 
@@ -2260,17 +2262,21 @@ export function PublicSite({
                   </p>
                 </div>
 
-                <SegmentedTabs
-                  value={billingCycle}
-                  onChange={setBillingCycle}
-                  items={[
-                    { value: 'monthly', label: 'Monthly', tone: 'rose' },
-                    { value: 'annual', label: 'Annual (Save 20%)', tone: 'sand' },
-                  ]}
-                />
+                <div className="flex flex-col items-start sm:items-end gap-2.5">
+                  <SegmentedTabs
+                    value={billingCycle}
+                    onChange={setBillingCycle}
+                    items={[
+                      { value: 'monthly', label: 'Monthly', tone: 'rose' },
+                      { value: 'annual', label: 'Annual (Save 20%)', tone: 'sand' },
+                    ]}
+                  />
+                  <CurrencySwitcher />
+                </div>
               </div>
 
               {renderPricingCards()}
+              <ChargedInNairaNote className="mt-4 text-center" />
             </section>
 
             {/* ==============================================================
@@ -2474,17 +2480,21 @@ export function PublicSite({
                 </p>
               </div>
 
-              <SegmentedTabs
-                value={billingCycle}
-                onChange={setBillingCycle}
-                items={[
-                  { value: 'monthly', label: 'Monthly', tone: 'rose' },
-                  { value: 'annual', label: 'Annual (Save 20%)', tone: 'sand' },
-                ]}
-              />
+              <div className="flex flex-col items-start sm:items-end gap-2.5">
+                <SegmentedTabs
+                  value={billingCycle}
+                  onChange={setBillingCycle}
+                  items={[
+                    { value: 'monthly', label: 'Monthly', tone: 'rose' },
+                    { value: 'annual', label: 'Annual (Save 20%)', tone: 'sand' },
+                  ]}
+                />
+                <CurrencySwitcher />
+              </div>
             </div>
 
             {renderPricingCards()}
+              <ChargedInNairaNote className="mt-4 text-center" />
           </section>
         )}
 

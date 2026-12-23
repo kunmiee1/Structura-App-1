@@ -68,6 +68,14 @@ import {
   clearLoginFailures,
   lockedResponse,
 } from './server/security.ts';
+import {
+  BASE_CURRENCY,
+  SUPPORTED_CURRENCIES,
+  countryFromRequest,
+  currencyForCountry,
+  getRates,
+  isSupportedCurrency,
+} from './server/currency.ts';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -395,6 +403,22 @@ app.use('/api', (req, res, next) => {
 // ---------------------------------------------------------------------------
 // Public Website Endpoints
 // ---------------------------------------------------------------------------
+// Display currency: visitor country from IP geolocation + cached exchange rates (base NGN).
+app.get('/api/public/currency', async (req, res) => {
+  const country = countryFromRequest(req);
+  const { rates, updatedAt, live } = await getRates();
+  const detected = currencyForCountry(country);
+  res.json({
+    country,
+    detectedCurrency: rates[detected] ? detected : BASE_CURRENCY,
+    baseCurrency: BASE_CURRENCY,
+    supported: SUPPORTED_CURRENCIES.filter((c) => rates[c]),
+    rates,
+    ratesUpdatedAt: updatedAt,
+    ratesLive: live,
+  });
+});
+
 app.get('/api/public/config', (_req, res) => {
   res.json(getPublicSupabaseConfig());
 });
@@ -1024,7 +1048,7 @@ app.post('/api/auth/reset-password', async (req, res) => {
 });
 
 app.patch('/api/auth/profile', requireWorkspace, (req: AuthedRequest, res) => {
-  const { fullName, jobTitle, phone, timezone, avatarUrl } = req.body ?? {};
+  const { fullName, jobTitle, phone, timezone, avatarUrl, preferredCurrency } = req.body ?? {};
   const db = getDb();
   const profile = db.profiles.find((p) => p.id === req.tenant!.user.id);
   if (!profile) return res.status(404).json({ error: 'Profile not found' });
@@ -1033,6 +1057,11 @@ app.patch('/api/auth/profile', requireWorkspace, (req: AuthedRequest, res) => {
   if (typeof phone === 'string') profile.phone = phone.trim();
   if (typeof timezone === 'string') profile.timezone = timezone.trim();
   if (typeof avatarUrl === 'string' && avatarUrl.trim()) profile.avatarUrl = avatarUrl.trim();
+  if (preferredCurrency === null || preferredCurrency === '') profile.preferredCurrency = undefined;
+  else if (preferredCurrency !== undefined) {
+    if (!isSupportedCurrency(preferredCurrency)) return res.status(400).json({ error: 'Unsupported currency.' });
+    profile.preferredCurrency = preferredCurrency;
+  }
   saveDb();
   logAudit(req.tenant!.workspace.id, req.tenant!.user, 'PROFILE_UPDATED', 'profile', profile.id);
   res.json({ profile });

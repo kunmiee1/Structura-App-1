@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowRight, Check, Lock, Sparkles } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest } from '../../lib/api';
-import { formatNaira } from '../../lib/format';
+import { ChargedInNairaNote, useCurrency } from '../../context/CurrencyContext';
 import type { PricingPlan } from '../../types/database';
 import { NombaCheckoutModal, type NombaCheckoutTarget } from '../app/NombaCheckoutModal';
 
@@ -24,6 +24,7 @@ export function PlanUpgradeGate({
 
   const [plans, setPlans] = useState<PricingPlan[]>([]);
   const [cycle, setCycle] = useState<'monthly' | 'annual'>('monthly');
+  const { formatPrice } = useCurrency();
   const [checkoutTarget, setCheckoutTarget] = useState<NombaCheckoutTarget | null>(null);
 
   useEffect(() => {
@@ -98,7 +99,7 @@ export function PlanUpgradeGate({
 
           <div className="text-center">
             <p className="text-2xl font-bold tabular-nums text-[#2E0B18] dark:text-[#F8EFF2]">
-              {formatNaira(amount)}
+              {formatPrice(amount)}
               <span className="text-xs font-medium text-[#6C525B] dark:text-[#C6A8B2]">
                 /{cycle === 'annual' ? 'year' : 'month'}
               </span>
@@ -106,6 +107,7 @@ export function PlanUpgradeGate({
             <p className="text-xs text-[#6C525B] dark:text-[#C6A8B2] mt-0.5">
               Current plan: {session?.activePlan?.name || 'Standard'}
             </p>
+            <ChargedInNairaNote amount={amount} className="mt-1" />
           </div>
 
           <button

@@ -39,6 +39,8 @@ export interface Profile {
   createdAt: string;
   /** Bumped to sign the user out of every device (server-side only). */
   sessionVersion?: number;
+  /** Display currency chosen by the user (prices are still charged in NGN). */
+  preferredCurrency?: string;
 }
 
 export type PlanFeatureKey =

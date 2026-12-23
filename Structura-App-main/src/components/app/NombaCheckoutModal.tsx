@@ -3,6 +3,7 @@ import { CheckCircle2, Loader2, Lock, ShieldCheck, X, XCircle } from 'lucide-rea
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest } from '../../lib/api';
 import { formatNaira } from '../../lib/format';
+import { ChargedInNairaNote, useCurrency } from '../../context/CurrencyContext';
 import type { PaymentTransaction } from '../../types/database';
 
 export interface NombaCheckoutTarget {
@@ -34,6 +35,7 @@ export function NombaCheckoutModal({
   const wsId = session?.activeWorkspace.id;
   const [redirecting, setRedirecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { isBase, formatPrice } = useCurrency();
 
   useEffect(() => {
     if (open) {
@@ -109,10 +111,16 @@ export function NombaCheckoutModal({
               <p className="text-xs text-[#70555E] dark:text-[#C2A4AE] truncate">{target.subtitle}</p>
             )}
           </div>
-          <p className="text-lg font-bold tabular-nums shrink-0">{formatNaira(target.amount)}</p>
+          <div className="text-right shrink-0">
+            <p className="text-lg font-bold tabular-nums">{formatNaira(target.amount)}</p>
+            {!isBase && (
+              <p className="text-[11px] text-[#70555E] dark:text-[#C2A4AE] tabular-nums">≈ {formatPrice(target.amount)}</p>
+            )}
+          </div>
         </div>
 
         <div className="p-6 space-y-4">
+          <ChargedInNairaNote amount={target.amount} />
           <p className="text-sm text-[#70555E] dark:text-[#C2A4AE]">
             You&apos;ll be taken to Nomba&apos;s secure payment page to pay by card or bank transfer. We&apos;ll
             bring you back here and confirm your payment automatically.
