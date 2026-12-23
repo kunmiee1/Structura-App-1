@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { GoogleCalendarCard } from './GoogleCalendarIntegration';
 import {
   Activity,
   Building2,
@@ -119,7 +120,9 @@ export function AdminSettingsModule() {
   const { session, can, hasFeature, refreshSession } = useAuth();
   const wsId = session?.activeWorkspace.id;
 
-  const [tab, setTab] = useState<'brand' | 'team' | 'audit' | 'profile'>('brand');
+  const [tab, setTab] = useState<'brand' | 'team' | 'integrations' | 'audit' | 'profile'>(() =>
+    new URLSearchParams(window.location.search).has('google') ? 'integrations' : 'brand'
+  );
   const [adminData, setAdminData] = useState<AdminOverviewResponse | null>(null);
   const [plans, setPlans] = useState<PricingPlan[]>([]);
   const [checkoutTarget, setCheckoutTarget] = useState<NombaCheckoutTarget | null>(null);
@@ -439,6 +442,7 @@ export function AdminSettingsModule() {
           items={[
             { value: 'brand', label: 'Brand & Company', tone: 'lavender' },
             { value: 'team', label: 'Team & Roles', tone: 'sage' },
+            { value: 'integrations', label: 'Integrations', tone: 'sky' },
             { value: 'audit', label: 'Activity', tone: 'sand' },
             { value: 'profile', label: 'Profile', tone: 'rose' },
           ]}
@@ -813,6 +817,12 @@ export function AdminSettingsModule() {
               ))}
             </div>
           </div>
+        </div>
+      )}
+
+      {tab === 'integrations' && (
+        <div className="space-y-4 max-w-3xl">
+          <GoogleCalendarCard />
         </div>
       )}
 

@@ -2,6 +2,9 @@ import React, { useEffect, useState } from 'react';
 import {
   Calendar as CalendarIcon,
   ChevronLeft,
+  Loader2,
+  Pencil,
+  RefreshCw,
   ChevronRight,
   Clock,
   ExternalLink,
@@ -16,7 +19,8 @@ import avatarClient from '../../assets/images/avatar_client_exec_1795368212225.j
 import avatarTeam from '../../assets/images/avatar_team_member_1795368211947.jpg';
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest } from '../../lib/api';
-import type { CalendarEvent, ChatMessage, Client, Conversation } from '../../types/database';
+import type { CalendarEvent, ChatMessage, Client, Conversation, Profile } from '../../types/database';
+import { startGoogleConnect, useGoogleIntegration } from './GoogleCalendarIntegration';
 import { OptionPills, SegmentedTabs, SlideOverDrawer } from '../ui/StructuraMark';
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -283,50 +287,133 @@ export function CalendarModule() {
   const [view, setView] = useState<'timeline' | 'month'>('timeline');
   const [selectedDay, setSelectedDay] = useState<string>('all');
   const [cursor, setCursor] = useState<Date>(() => new Date());
+  const isClientUser = session?.activeMembership.roleKey === 'client';
+  const { status: google } = useGoogleIntegration();
+  const googleConnected = google?.connection?.status === 'connected';
   const [showNew, setShowNew] = useState(false);
-  const [form, setForm] = useState({
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [team, setTeam] = useState<Profile[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+  const [syncingId, setSyncingId] = useState<string | null>(null);
+  const blankForm = () => ({
     title: '',
     eventType: 'meeting' as CalendarEvent['eventType'],
     ...defaultEventTimes(),
     clientId: '',
-    locationOrLink: 'https://meet.structura.ng/sync',
+    locationOrLink: '',
     notes: '',
+    attendeeIds: [] as string[],
+    addMeet: true,
   });
+  const [form, setForm] = useState(blankForm);
 
   const load = async () => {
     if (!wsId) return;
     const [eRes, cRes] = await Promise.all([
       apiRequest<{ events: CalendarEvent[] }>('/api/calendar', {}, wsId),
-      apiRequest<{ clients: Client[] }>('/api/clients', {}, wsId),
+      isClientUser
+        ? Promise.resolve({ clients: [] as Client[], team: [] as Profile[] })
+        : apiRequest<{ clients: Client[]; team?: Profile[] }>('/api/clients', {}, wsId),
     ]);
     setEvents(eRes.events);
     setClients(cRes.clients);
+    setTeam(cRes.team || []);
   };
 
   useEffect(() => {
     void load();
   }, [wsId]);
 
+  const syncNotice = (ev?: CalendarEvent) => {
+    if (!ev) return;
+    if (ev.syncStatus === 'synced') {
+      setNotice({ tone: 'ok', text: ev.meetUrl ? 'Saved and added to Google Calendar with a Meet link.' : 'Saved and synced to Google Calendar.' });
+    } else if (ev.syncStatus === 'failed' || ev.syncStatus === 'needs_reauth') {
+      setNotice({ tone: 'err', text: `Saved in Structura, but ${ev.syncError || 'Google Calendar could not be updated.'}` });
+    } else {
+      setNotice({ tone: 'ok', text: 'Event saved.' });
+    }
+  };
+
+  const openNew = (date?: string) => {
+    setEditingId(null);
+    setForm({ ...blankForm(), ...(date ? { startAt: `${date}T10:00`, endAt: `${date}T10:45` } : {}) });
+    setShowNew(true);
+  };
+
+  const openEdit = (ev: CalendarEvent) => {
+    setEditingId(ev.id);
+    setForm({
+      title: ev.title,
+      eventType: ev.eventType,
+      startAt: ev.startAt,
+      endAt: ev.endAt || ev.startAt,
+      clientId: ev.clientId || '',
+      locationOrLink: ev.meetUrl && ev.locationOrLink === ev.meetUrl ? '' : ev.locationOrLink,
+      notes: ev.notes,
+      attendeeIds: ev.attendeeIds || [],
+      addMeet: ev.addMeet ?? (ev.eventType === 'meeting' || ev.eventType === 'client_booking'),
+    });
+    setShowNew(true);
+  };
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!wsId) return;
-    await apiRequest('/api/calendar', { method: 'POST', body: JSON.stringify(form) }, wsId);
-    setShowNew(false);
-    setForm({
-      title: '',
-      eventType: 'meeting',
-      ...defaultEventTimes(),
-      clientId: '',
-      locationOrLink: 'https://meet.structura.ng/sync',
-      notes: '',
-    });
-    await load();
+    if (form.endAt && form.endAt < form.startAt) {
+      setNotice({ tone: 'err', text: 'The event must end after it starts.' });
+      return;
+    }
+    setSaving(true);
+    setNotice(null);
+    try {
+      const payload = {
+        ...form,
+        locationOrLink: form.locationOrLink || (editingId ? events.find((x) => x.id === editingId)?.meetUrl || '' : ''),
+      };
+      const res = await apiRequest<{ event: CalendarEvent }>(
+        editingId ? `/api/calendar/${editingId}` : '/api/calendar',
+        { method: editingId ? 'PATCH' : 'POST', body: JSON.stringify(payload) },
+        wsId
+      );
+      setShowNew(false);
+      setEditingId(null);
+      setForm(blankForm());
+      syncNotice(res.event);
+      await load();
+    } catch (err) {
+      setNotice({ tone: 'err', text: err instanceof Error ? err.message : 'Could not save the event.' });
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleDelete = async (id: string) => {
     if (!wsId) return;
-    await apiRequest(`/api/calendar/${id}`, { method: 'DELETE' }, wsId);
+    const ev = events.find((x) => x.id === id);
+    if (!window.confirm(`Cancel "${ev?.title || 'this event'}"?${ev?.googleEventId ? ' It will also be removed from Google Calendar and attendees will be notified.' : ''}`)) return;
+    try {
+      const res = await apiRequest<{ warning?: string }>(`/api/calendar/${id}`, { method: 'DELETE' }, wsId);
+      setNotice(res.warning ? { tone: 'err', text: res.warning } : { tone: 'ok', text: 'Event cancelled.' });
+    } catch (err) {
+      setNotice({ tone: 'err', text: err instanceof Error ? err.message : 'Could not cancel the event.' });
+    }
     await load();
+  };
+
+  const retrySync = async (id: string) => {
+    if (!wsId) return;
+    setSyncingId(id);
+    try {
+      const res = await apiRequest<{ event: CalendarEvent }>(`/api/calendar/${id}/sync`, { method: 'POST' }, wsId);
+      syncNotice(res.event);
+      await load();
+    } catch (err) {
+      setNotice({ tone: 'err', text: err instanceof Error ? err.message : 'Sync failed.' });
+    } finally {
+      setSyncingId(null);
+    }
   };
 
   const clientName = (id?: string) => clients.find((c) => c.id === id)?.businessName || 'Internal team';
@@ -372,10 +459,7 @@ export function CalendarModule() {
     setSelectedDay('all');
     setCursor(new Date());
   };
-  const openNewOn = (date: string) => {
-    setForm((f) => ({ ...f, startAt: `${date}T10:00`, endAt: `${date}T10:45` }));
-    setShowNew(true);
-  };
+  const openNewOn = (date: string) => openNew(date);
 
   return (
     <div className="space-y-6">
@@ -400,7 +484,7 @@ export function CalendarModule() {
           />
           <button
             type="button"
-            onClick={() => setShowNew(true)}
+            onClick={() => openNew()}
             className="px-4 py-2 text-xs sm:text-sm font-semibold btn-ink rounded-full inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
@@ -408,6 +492,39 @@ export function CalendarModule() {
           </button>
         </div>
       </div>
+
+      {google?.connection?.status === 'needs_reauth' && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl section-rose">
+          <p className="text-sm text-[#9F1F44]">
+            <strong>Google Calendar access expired.</strong> New and changed events can&apos;t sync until it&apos;s reconnected.
+          </p>
+          {google.canManage && wsId && (
+            <button type="button" onClick={() => void startGoogleConnect(wsId)} className="px-4 py-2 text-xs font-semibold btn-ink rounded-full shrink-0">
+              Reconnect Google
+            </button>
+          )}
+        </div>
+      )}
+      {google?.configured && !google.connection && google.canManage && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-white border border-[#ECECF1] dark:bg-[#1C0A11] dark:border-[#3E1A28]">
+          <p className="text-sm text-[#583340] dark:text-[#DEC8CF]">
+            Connect Google Calendar to add Google Meet links and send invites automatically.
+          </p>
+          {wsId && (
+            <button type="button" onClick={() => void startGoogleConnect(wsId)} className="px-4 py-2 text-xs font-semibold btn-ink rounded-full shrink-0">
+              Connect Google Account
+            </button>
+          )}
+        </div>
+      )}
+      {notice && (
+        <div className={`flex items-start justify-between gap-3 p-3 rounded-xl text-sm ${notice.tone === 'ok' ? 'section-sage text-[#1D7A4E]' : 'section-rose text-[#9F1F44]'}`}>
+          <span>{notice.text}</span>
+          <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss" className="text-xs font-semibold opacity-70 hover:opacity-100">
+            ✕
+          </button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 xl:grid-cols-[1fr_340px] gap-6 items-start">
         <div className="space-y-5 min-w-0">
@@ -562,6 +679,17 @@ export function CalendarModule() {
                               {session?.activeMembership.roleKey !== 'client' && (
                                 <button
                                   type="button"
+                                  onClick={() => openEdit(ev)}
+                                  className="p-1.5 rounded-xl text-[#7E636C] hover:text-[#2E0B18] hover:bg-white/70 dark:hover:bg-black/20 transition-colors"
+                                  aria-label="Edit or reschedule event"
+                                  title="Edit or reschedule"
+                                >
+                                  <Pencil className="w-4 h-4" />
+                                </button>
+                              )}
+                              {session?.activeMembership.roleKey !== 'client' && (
+                                <button
+                                  type="button"
                                   onClick={() => void handleDelete(ev.id)}
                                   className="p-1.5 rounded-xl text-[#7E636C] hover:text-[#B42348] hover:bg-white/70 dark:hover:bg-black/20 transition-colors"
                                   aria-label="Delete event"
@@ -579,7 +707,7 @@ export function CalendarModule() {
                               <img src={avatarClient} alt="Attendee" className="w-7 h-7 rounded-full object-cover ring-2 ring-white dark:ring-[#230D16]" />
                               <button
                                 type="button"
-                                onClick={() => setShowNew(true)}
+                                onClick={() => openNew()}
                                 className="w-7 h-7 rounded-full btn-ink text-xs font-semibold flex items-center justify-center ring-2 ring-white dark:ring-[#230D16]"
                                 title="Schedule follow-up"
                               >
@@ -587,12 +715,51 @@ export function CalendarModule() {
                               </button>
                             </div>
 
-                            {ev.locationOrLink && (
-                              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/90 dark:bg-[#1B0A11]/80 text-[11px] font-medium text-[#583340] dark:text-[#DEC8CF] max-w-full truncate">
-                                <ExternalLink className="w-3 h-3 shrink-0 text-[#8F2246] dark:text-[#D6B08A]" />
-                                <span className="truncate max-w-[200px]">{ev.locationOrLink}</span>
-                              </span>
-                            )}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {ev.syncStatus === 'synced' && (
+                                <a
+                                  href={ev.googleHtmlLink || 'https://calendar.google.com'}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/90 dark:bg-[#1B0A11]/80 text-[11px] font-medium text-[#1D7A4E]"
+                                  title="Open in Google Calendar"
+                                >
+                                  <CalendarIcon className="w-3 h-3" /> In Google Calendar
+                                </a>
+                              )}
+                              {(ev.syncStatus === 'failed' || ev.syncStatus === 'needs_reauth') && !isClientUser && (
+                                <button
+                                  type="button"
+                                  onClick={() => void retrySync(ev.id)}
+                                  disabled={syncingId === ev.id}
+                                  title={ev.syncError}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/90 dark:bg-[#1B0A11]/80 text-[11px] font-semibold text-[#A5264F] disabled:opacity-60"
+                                >
+                                  <RefreshCw className={`w-3 h-3 ${syncingId === ev.id ? 'animate-spin' : ''}`} /> Retry Google sync
+                                </button>
+                              )}
+                              {(() => {
+                                const joinUrl = ev.meetUrl || (/^https?:\/\//.test(ev.locationOrLink) ? ev.locationOrLink : '');
+                                if (joinUrl) {
+                                  return (
+                                    <a
+                                      href={joinUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full btn-ink text-xs font-semibold"
+                                    >
+                                      <Video className="w-3.5 h-3.5" /> Join meeting
+                                    </a>
+                                  );
+                                }
+                                return ev.locationOrLink ? (
+                                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/90 dark:bg-[#1B0A11]/80 text-[11px] font-medium text-[#583340] dark:text-[#DEC8CF] max-w-full truncate">
+                                    <ExternalLink className="w-3 h-3 shrink-0 text-[#8F2246] dark:text-[#D6B08A]" />
+                                    <span className="truncate max-w-[200px]">{ev.locationOrLink}</span>
+                                  </span>
+                                ) : null;
+                              })()}
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -731,9 +898,20 @@ export function CalendarModule() {
                   {clientName(nextEvent.clientId)} · {nextEvent.startAt.slice(0, 10)}
                 </p>
               </div>
-              <div className="rounded-xl bg-white/80 dark:bg-[#1B3A2A] px-3 py-2 text-xs font-mono text-[#1D7A4E] dark:text-[#7CE0AD] truncate">
-                {nextEvent.locationOrLink}
-              </div>
+              {nextEvent.meetUrl || /^https?:\/\//.test(nextEvent.locationOrLink) ? (
+                <a
+                  href={nextEvent.meetUrl || nextEvent.locationOrLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full btn-ink text-sm font-semibold"
+                >
+                  <Video className="w-4 h-4" /> Join meeting
+                </a>
+              ) : nextEvent.locationOrLink ? (
+                <div className="rounded-xl bg-white/80 dark:bg-[#1B3A2A] px-3 py-2 text-xs text-[#1D7A4E] dark:text-[#7CE0AD] truncate">
+                  {nextEvent.locationOrLink}
+                </div>
+              ) : null}
             </div>
           )}
         </aside>
@@ -741,16 +919,22 @@ export function CalendarModule() {
 
       <SlideOverDrawer
         open={showNew}
-        onClose={() => setShowNew(false)}
-        title="Schedule Event"
-        subtitle="Add a client call or milestone"
+        onClose={() => {
+          setShowNew(false);
+          setEditingId(null);
+        }}
+        title={editingId ? 'Edit Event' : 'Schedule Event'}
+        subtitle={editingId ? 'Reschedule or update details' : 'Add a client call or milestone'}
         icon={Video}
         tone="lavender"
         footer={
           <div className="flex items-center justify-end gap-2.5">
             <button
               type="button"
-              onClick={() => setShowNew(false)}
+              onClick={() => {
+                setShowNew(false);
+                setEditingId(null);
+              }}
               className="px-4 py-2 text-sm font-medium bento-soft rounded-full"
             >
               Cancel
@@ -758,9 +942,11 @@ export function CalendarModule() {
             <button
               type="submit"
               form="new-event-form"
-              className="px-5 py-2 text-sm font-semibold btn-ink rounded-full"
+              disabled={saving}
+              className="px-5 py-2 text-sm font-semibold btn-ink rounded-full inline-flex items-center gap-2 disabled:opacity-60"
             >
-              Save Event
+              {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+              {editingId ? 'Save Changes' : 'Save Event'}
             </button>
           </div>
         }
@@ -779,35 +965,58 @@ export function CalendarModule() {
             />
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-[#2E0B18] dark:text-[#F8EFF2] mb-1.5">
-              Type
-            </label>
-            <OptionPills
-              value={form.eventType}
-              onChange={(eventType) => setForm({ ...form, eventType })}
-              columns={2}
-              items={[
-                { value: 'meeting', label: 'Team Meeting', tone: 'sky' },
-                { value: 'client_booking', label: 'Client Booking', tone: 'sage' },
-                { value: 'project_milestone', label: 'Milestone', tone: 'lavender' },
-                { value: 'task_deadline', label: 'Deadline', tone: 'rose' },
-              ]}
-            />
-          </div>
+          {!isClientUser && (
+            <div>
+              <label className="block text-xs font-semibold text-[#2E0B18] dark:text-[#F8EFF2] mb-1.5">
+                Type
+              </label>
+              <OptionPills
+                value={form.eventType}
+                onChange={(eventType) =>
+                  setForm({ ...form, eventType, addMeet: eventType === 'meeting' || eventType === 'client_booking' })
+                }
+                columns={2}
+                items={[
+                  { value: 'meeting', label: 'Team Meeting', tone: 'sky' },
+                  { value: 'client_booking', label: 'Client Booking', tone: 'sage' },
+                  { value: 'project_milestone', label: 'Milestone', tone: 'lavender' },
+                  { value: 'task_deadline', label: 'Deadline', tone: 'rose' },
+                ]}
+              />
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-[#2E0B18] dark:text-[#F8EFF2] mb-1">
-                Start Time (WAT)
+                Starts
               </label>
               <input
                 type="datetime-local"
+                required
                 value={form.startAt}
-                onChange={(e) => setForm({ ...form, startAt: e.target.value })}
+                onChange={(e) => {
+                  const startAt = e.target.value;
+                  setForm((f) => ({ ...f, startAt, endAt: !f.endAt || f.endAt <= startAt ? startAt : f.endAt }));
+                }}
                 className="w-full px-3.5 py-2.5 text-sm rounded-xl input-surface font-mono"
               />
             </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#2E0B18] dark:text-[#F8EFF2] mb-1">
+                Ends
+              </label>
+              <input
+                type="datetime-local"
+                value={form.endAt}
+                min={form.startAt}
+                onChange={(e) => setForm({ ...form, endAt: e.target.value })}
+                className="w-full px-3.5 py-2.5 text-sm rounded-xl input-surface font-mono"
+              />
+            </div>
+          </div>
+
+          {!isClientUser && (
             <div>
               <label className="block text-xs font-semibold text-[#2E0B18] dark:text-[#F8EFF2] mb-1">
                 Client
@@ -824,35 +1033,83 @@ export function CalendarModule() {
                   </option>
                 ))}
               </select>
+              {googleConnected && form.clientId && (
+                <p className="text-[11px] text-[#7E636C] mt-1">The client&apos;s contact email gets the Google invite.</p>
+              )}
             </div>
-          </div>
+          )}
 
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-xs font-semibold text-[#2E0B18] dark:text-[#F8EFF2]">
-                Meeting Link / Location
+          {!isClientUser && team.length > 0 && (
+            <div>
+              <label className="block text-xs font-semibold text-[#2E0B18] dark:text-[#F8EFF2] mb-1.5">
+                Team attendees
               </label>
-              <div className="flex items-center gap-1">
-                {[
-                  ['Meet', 'https://meet.structura.ng/sync'],
-                  ['VI Office', 'Victoria Island, Lagos'],
-                  ['Zoom', 'https://zoom.us/j/structura'],
-                ].map(([lbl, loc]) => (
-                  <button
-                    key={lbl}
-                    type="button"
-                    onClick={() => setForm({ ...form, locationOrLink: loc })}
-                    className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-[#F7F7FA] text-[#6E4B3A] dark:bg-[#301E17] dark:text-[#E5CEBE]"
-                  >
-                    {lbl}
-                  </button>
-                ))}
+              <div className="flex flex-wrap gap-1.5">
+                {team.map((m) => {
+                  const on = form.attendeeIds.includes(m.id);
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() =>
+                        setForm((f) => ({
+                          ...f,
+                          attendeeIds: on ? f.attendeeIds.filter((x) => x !== m.id) : [...f.attendeeIds, m.id],
+                        }))
+                      }
+                      className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                        on
+                          ? 'bg-[#2E0B18] text-white border-[#2E0B18]'
+                          : 'border-[#E4E4EA] text-[#583340] hover:bg-[#F7F7FA] dark:border-[#4B2031] dark:text-[#DEC8CF]'
+                      }`}
+                    >
+                      {m.fullName}
+                    </button>
+                  );
+                })}
               </div>
             </div>
+          )}
+
+          {googleConnected && (form.eventType === 'meeting' || form.eventType === 'client_booking') && (
+            <label className="flex items-start gap-3 p-3 rounded-xl bg-[#F7F7FA] dark:bg-[#241019] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.addMeet}
+                onChange={(e) => setForm({ ...form, addMeet: e.target.checked })}
+                className="mt-0.5 w-4 h-4 accent-[#2E0B18]"
+              />
+              <span className="text-xs text-[#583340] dark:text-[#DEC8CF]">
+                <span className="block font-semibold text-sm text-[#2E0B18] dark:text-[#F8EFF2]">Add a Google Meet link</span>
+                Created in {google?.connection?.email}&apos;s Google Calendar and shared with attendees.
+              </span>
+            </label>
+          )}
+
+          <div>
+            <label className="block text-xs font-semibold text-[#2E0B18] dark:text-[#F8EFF2] mb-1">
+              {googleConnected && form.addMeet ? 'Location (optional)' : 'Meeting link or location'}
+            </label>
             <input
               value={form.locationOrLink}
               onChange={(e) => setForm({ ...form, locationOrLink: e.target.value })}
+              placeholder={googleConnected && form.addMeet ? 'Google Meet link is added automatically' : 'e.g. https://zoom.us/j/… or Victoria Island office'}
               className="w-full px-3.5 py-2.5 text-sm rounded-xl input-surface"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-[#2E0B18] dark:text-[#F8EFF2] mb-1">
+              Notes / agenda
+            </label>
+            <textarea
+              value={form.notes}
+              onChange={(e) => setForm({ ...form, notes: e.target.value })}
+              rows={3}
+              maxLength={4000}
+              placeholder="Shared with attendees in the calendar invite"
+              className="w-full px-3.5 py-2.5 text-sm rounded-xl input-surface resize-y"
             />
           </div>
         </form>

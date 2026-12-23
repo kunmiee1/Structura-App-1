@@ -79,6 +79,8 @@ export interface Workspace {
   ownerId: string;
   invoiceProfile?: InvoiceCompanyProfile;
   featureOverrides?: Partial<PlanFeatureFlags>;
+  /** One-time "connect Google Calendar" reminder state. */
+  googleReminder?: { dismissedAt?: string; snoozedUntil?: string };
   createdAt: string;
 }
 
@@ -276,6 +278,16 @@ export interface CalendarEvent {
   projectId?: string;
   locationOrLink: string;
   notes: string;
+  /** Team members invited (profile ids). The linked client's email is invited automatically. */
+  attendeeIds?: string[];
+  /** Ask Google to attach a Meet link (meetings and client bookings default to yes). */
+  addMeet?: boolean;
+  googleEventId?: string;
+  googleHtmlLink?: string;
+  meetUrl?: string;
+  syncStatus?: 'synced' | 'failed' | 'needs_reauth' | 'not_connected';
+  syncError?: string;
+  syncedAt?: string;
 }
 
 export type PipelineStage =

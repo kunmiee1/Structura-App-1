@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { GoogleConnectReminder } from './GoogleCalendarIntegration';
 import {
   AlertCircle,
   ArrowUpRight,
@@ -479,6 +480,8 @@ export function OverviewModule({
           </button>
         </div>
       </div>
+
+      <GoogleConnectReminder />
 
       {/* Stat row */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">

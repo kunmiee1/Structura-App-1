@@ -28,12 +28,13 @@ import {
   verifyCheckoutOrder,
   verifyWebhookSignature,
 } from './server/nomba.ts';
-import type { PermissionKey, PlanFeatureFlags, PlanFeatureKey, RoleKey, SupportMessage, SupportTicket } from './src/types/database.ts';
+import type { PermissionKey, PlanFeatureFlags, PlanFeatureKey, RoleKey, SupportMessage, SupportTicket, CalendarEvent } from './src/types/database.ts';
 import {
   clearSessionCookies,
   createSessionToken,
   revokeUserSessions,
   getOptionalSessionUser,
+  parseCookies,
   logAudit,
   requireAuth,
   requireInternalRole,
@@ -68,6 +69,20 @@ import {
   clearLoginFailures,
   lockedResponse,
 } from './server/security.ts';
+import {
+  GoogleReauthError,
+  completeGoogleConnection,
+  createOAuthState,
+  deleteGoogleEvent,
+  disconnectGoogle,
+  getGoogleConnection,
+  googleAuthUrl,
+  googleMissingConfig,
+  googleRedirectUri,
+  isGoogleConfigured,
+  readOAuthState,
+  upsertGoogleEvent,
+} from './server/google.ts';
 import {
   BASE_CURRENCY,
   SUPPORTED_CURRENCIES,
@@ -2008,6 +2023,97 @@ app.post('/api/chat/messages', requireWorkspace, (req: AuthedRequest, res) => {
   res.status(201).json({ message: msg });
 });
 
+// ---------------------------------------------------------------------------
+// Calendar (synced to the organization's Google Calendar when connected)
+// ---------------------------------------------------------------------------
+const MEET_EVENT_TYPES = new Set(['meeting', 'client_booking']);
+const LOCAL_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+
+function isValidTimeZone(tz?: string) {
+  if (!tz) return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Push one Structura event to Google. Records the outcome on the event; never throws. */
+async function syncEventToGoogle(db: DatabaseState, event: CalendarEvent, actor: { timezone?: string }) {
+  const ws = db.workspaces.find((w) => w.id === event.workspaceId);
+  if (!ws || !isGoogleConfigured()) {
+    event.syncStatus = 'not_connected';
+    return;
+  }
+  const client = event.clientId ? db.clients.find((c) => c.id === event.clientId && c.workspaceId === ws.id) : undefined;
+  const teamEmails = (event.attendeeIds || [])
+    .filter((id) => db.workspaceMembers.some((m) => m.workspaceId === ws.id && m.userId === id && m.status === 'active'))
+    .map((id) => db.profiles.find((p) => p.id === id)?.email)
+    .filter((e): e is string => Boolean(e));
+  const attendees = [...teamEmails, ...(client?.email ? [client.email] : [])].filter((e) => isDeliverableAddress(e));
+  const link = /^https?:\/\//.test(event.locationOrLink) ? event.locationOrLink : '';
+  const description = [
+    event.notes,
+    client ? `Client: ${client.businessName}` : '',
+    `Scheduled in Structura · ${appUrl()}/workspace/calendar`,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+  try {
+    const result = await upsertGoogleEvent(
+      ws.id,
+      {
+        id: event.id,
+        title: event.title,
+        description,
+        startAt: event.startAt,
+        endAt: event.endAt,
+        timeZone: isValidTimeZone(actor.timezone) ? actor.timezone! : 'Africa/Lagos',
+        location: link && link === event.meetUrl ? undefined : event.locationOrLink,
+        attendees,
+        withMeet: event.addMeet ?? MEET_EVENT_TYPES.has(event.eventType),
+      },
+      event.googleEventId
+    );
+    if (!result) {
+      event.syncStatus = 'not_connected';
+      return;
+    }
+    event.googleEventId = result.googleEventId;
+    event.googleHtmlLink = result.htmlLink;
+    if (result.meetUrl) {
+      const hadPlaceholder = !link || event.locationOrLink === event.meetUrl;
+      event.meetUrl = result.meetUrl;
+      if (hadPlaceholder) event.locationOrLink = result.meetUrl;
+    }
+    event.syncStatus = 'synced';
+    event.syncError = undefined;
+    event.syncedAt = new Date().toISOString();
+  } catch (err) {
+    if (err instanceof GoogleReauthError) {
+      event.syncStatus = 'needs_reauth';
+      event.syncError = 'Google access expired. Reconnect Google Calendar in Settings.';
+    } else {
+      event.syncStatus = 'failed';
+      event.syncError = err instanceof Error ? err.message.slice(0, 200) : 'Google Calendar sync failed.';
+      console.error('[structura] Google Calendar sync failed:', event.syncError);
+    }
+  }
+}
+
+function readEventFields(body: Record<string, unknown>) {
+  const out: Partial<CalendarEvent> = {};
+  if (typeof body.title === 'string') out.title = body.title.trim().slice(0, 200);
+  if (typeof body.startAt === 'string' && LOCAL_DATETIME.test(body.startAt)) out.startAt = body.startAt;
+  if (typeof body.endAt === 'string' && LOCAL_DATETIME.test(body.endAt)) out.endAt = body.endAt;
+  if (typeof body.locationOrLink === 'string') out.locationOrLink = body.locationOrLink.trim().slice(0, 500);
+  if (typeof body.notes === 'string') out.notes = body.notes.trim().slice(0, 4000);
+  if (typeof body.addMeet === 'boolean') out.addMeet = body.addMeet;
+  if (Array.isArray(body.attendeeIds)) out.attendeeIds = body.attendeeIds.filter((v): v is string => typeof v === 'string').slice(0, 50);
+  return out;
+}
+
 app.get('/api/calendar', requireWorkspace, (req: AuthedRequest, res) => {
   const db = getDb();
   const wsId = req.tenant!.workspace.id;
@@ -2018,43 +2124,200 @@ app.get('/api/calendar', requireWorkspace, (req: AuthedRequest, res) => {
   res.json({ events });
 });
 
-app.post('/api/calendar', requireWorkspace, (req: AuthedRequest, res) => {
-  const { title, eventType, startAt, endAt, clientId, projectId, locationOrLink, notes } =
-    req.body ?? {};
-  if (!title || !startAt) return res.status(400).json({ error: 'Event title and start time required' });
+app.post('/api/calendar', requireWorkspace, async (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const fields = readEventFields(body);
+  if (!fields.title || !fields.startAt) return res.status(400).json({ error: 'Event title and start time required' });
+  if (fields.endAt && fields.endAt < fields.startAt) return res.status(400).json({ error: 'The event must end after it starts.' });
   const db = getDb();
-  const wsId = req.tenant!.workspace.id;
-  const effectiveClientId =
-    req.tenant!.membership.roleKey === 'client' ? req.tenant!.clientIdForPortal : clientId;
-  const event = {
+  const { workspace, membership, user } = req.tenant!;
+  const isClientUser = membership.roleKey === 'client';
+  const clientId = isClientUser ? req.tenant!.clientIdForPortal : typeof body.clientId === 'string' ? body.clientId : undefined;
+  const validTypes = ['meeting', 'client_booking', 'task_deadline', 'project_milestone'];
+  const event: CalendarEvent = {
     id: newId('evt'),
-    workspaceId: wsId,
-    title: String(title).trim(),
-    eventType:
-      req.tenant!.membership.roleKey === 'client'
-        ? ('client_booking' as const)
-        : eventType || 'meeting',
-    startAt: String(startAt),
-    endAt: String(endAt || startAt),
-    clientId: effectiveClientId || undefined,
-    projectId: projectId || undefined,
-    locationOrLink: String(locationOrLink || 'Video Bridge').trim(),
-    notes: String(notes || '').trim(),
+    workspaceId: workspace.id,
+    title: fields.title,
+    eventType: isClientUser
+      ? 'client_booking'
+      : validTypes.includes(String(body.eventType))
+        ? (body.eventType as CalendarEvent['eventType'])
+        : 'meeting',
+    startAt: fields.startAt,
+    endAt: fields.endAt || fields.startAt,
+    clientId: clientId && db.clients.some((c) => c.id === clientId && c.workspaceId === workspace.id) ? clientId : undefined,
+    projectId: typeof body.projectId === 'string' ? body.projectId : undefined,
+    locationOrLink: fields.locationOrLink || '',
+    notes: fields.notes || '',
+    attendeeIds: isClientUser ? [] : fields.attendeeIds,
+    addMeet: fields.addMeet,
   };
+  await syncEventToGoogle(db, event, user);
   db.calendarEvents.unshift(event);
   saveDb();
   res.status(201).json({ event });
 });
 
-app.delete('/api/calendar/:id', requireWorkspace, requireInternalRole, (req: AuthedRequest, res) => {
+app.patch('/api/calendar/:id', requireWorkspace, requireInternalRole, async (req: AuthedRequest, res) => {
+  const db = getDb();
+  const event = db.calendarEvents.find((e) => e.id === req.params.id && e.workspaceId === req.tenant!.workspace.id);
+  if (!event) return res.status(404).json({ error: 'Event not found' });
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const fields = readEventFields(body);
+  if (body.title !== undefined && !fields.title) return res.status(400).json({ error: 'Event title is required.' });
+  Object.assign(event, fields);
+  if (typeof body.clientId === 'string') {
+    event.clientId = db.clients.some((c) => c.id === body.clientId && c.workspaceId === event.workspaceId)
+      ? body.clientId
+      : undefined;
+  }
+  if (event.endAt < event.startAt) return res.status(400).json({ error: 'The event must end after it starts.' });
+  await syncEventToGoogle(db, event, req.tenant!.user);
+  saveDb();
+  res.json({ event });
+});
+
+app.post('/api/calendar/:id/sync', requireWorkspace, requireInternalRole, async (req: AuthedRequest, res) => {
+  const db = getDb();
+  const event = db.calendarEvents.find((e) => e.id === req.params.id && e.workspaceId === req.tenant!.workspace.id);
+  if (!event) return res.status(404).json({ error: 'Event not found' });
+  await syncEventToGoogle(db, event, req.tenant!.user);
+  saveDb();
+  res.json({ event });
+});
+
+app.delete('/api/calendar/:id', requireWorkspace, requireInternalRole, async (req: AuthedRequest, res) => {
   const db = getDb();
   const idx = db.calendarEvents.findIndex(
     (e) => e.id === req.params.id && e.workspaceId === req.tenant!.workspace.id
   );
   if (idx === -1) return res.status(404).json({ error: 'Event not found' });
+  const event = db.calendarEvents[idx];
+  let googleWarning: string | undefined;
+  if (event.googleEventId && isGoogleConfigured()) {
+    try {
+      await deleteGoogleEvent(event.workspaceId, event.googleEventId);
+    } catch (err) {
+      googleWarning =
+        err instanceof GoogleReauthError
+          ? 'Removed from Structura. Reconnect Google to remove it from Google Calendar too.'
+          : 'Removed from Structura, but Google Calendar could not be updated. Delete it there manually.';
+    }
+  }
   db.calendarEvents.splice(idx, 1);
   saveDb();
+  res.json({ ok: true, warning: googleWarning });
+});
+
+// ---------------------------------------------------------------------------
+// Google Calendar connection (per organization)
+// ---------------------------------------------------------------------------
+const GOOGLE_NONCE_COOKIE = 'structura_google_nonce';
+
+function canManageGoogle(req: AuthedRequest) {
+  return req.tenant!.membership.roleKey === 'admin' || req.tenant!.user.platformRole === 'superadmin';
+}
+
+app.get('/api/integrations/google', requireWorkspace, requireInternalRole, async (req: AuthedRequest, res) => {
+  const ws = req.tenant!.workspace;
+  const canManage = canManageGoogle(req);
+  const configured = isGoogleConfigured();
+  let connection = null;
+  let lookupError: string | undefined;
+  if (configured) {
+    try {
+      connection = await getGoogleConnection(ws.id);
+    } catch (err) {
+      lookupError = err instanceof Error ? err.message : 'Could not check the Google connection.';
+    }
+  }
+  const reminder = ws.googleReminder || {};
+  const createdMs = Date.parse(ws.createdAt);
+  const showReminder =
+    canManage &&
+    configured &&
+    !connection &&
+    !lookupError &&
+    !reminder.dismissedAt &&
+    !(reminder.snoozedUntil && Date.parse(reminder.snoozedUntil) > Date.now()) &&
+    Number.isFinite(createdMs) &&
+    Date.now() - createdMs >= 24 * 60 * 60_000;
+  res.json({
+    configured,
+    canManage,
+    ...(canManage && !configured ? { missing: googleMissingConfig(), redirectUri: googleRedirectUri() } : {}),
+    connection: connection
+      ? { email: connection.googleEmail, status: connection.status, connectedAt: connection.connectedAt }
+      : null,
+    showReminder,
+    error: lookupError,
+  });
+});
+
+app.post('/api/integrations/google/connect', requireWorkspace, requireInternalRole, (req: AuthedRequest, res) => {
+  if (!canManageGoogle(req)) return res.status(403).json({ error: 'Only workspace admins can connect Google Calendar.' });
+  if (!isGoogleConfigured()) {
+    return res.status(503).json({ error: 'Google Calendar is not set up on this server yet.', code: 'GOOGLE_NOT_CONFIGURED' });
+  }
+  const nonce = crypto.randomBytes(16).toString('base64url');
+  const secure = String(req.headers['x-forwarded-proto'] || req.protocol).includes('https');
+  res.cookie(GOOGLE_NONCE_COOKIE, nonce, { httpOnly: true, sameSite: 'lax', secure, path: '/api/integrations/google', maxAge: 10 * 60_000 });
+  const state = createOAuthState({ workspaceId: req.tenant!.workspace.id, userId: req.tenant!.user.id, nonce });
+  res.json({ url: googleAuthUrl(state, req.tenant!.user.email) });
+});
+
+app.get('/api/integrations/google/callback', async (req, res) => {
+  const back = (result: string, reason?: string) =>
+    res.redirect(`/workspace/settings?google=${result}${reason ? `&reason=${encodeURIComponent(reason)}` : ''}`);
+  if (req.query.error) return back('cancelled', String(req.query.error));
+  const state = readOAuthState(String(req.query.state || ''));
+  const nonce = parseCookies(req)[GOOGLE_NONCE_COOKIE];
+  res.clearCookie(GOOGLE_NONCE_COOKIE, { path: '/api/integrations/google' });
+  if (!state || !nonce || nonce !== state.nonce) return back('error', 'This sign-in link expired. Please try again.');
+  const db = getDb();
+  const user = db.profiles.find((p) => p.id === state.userId && p.isActive);
+  const isAdmin =
+    user?.platformRole === 'superadmin' ||
+    db.workspaceMembers.some(
+      (m) => m.workspaceId === state.workspaceId && m.userId === state.userId && m.status === 'active' && m.roleKey === 'admin'
+    );
+  if (!user || !isAdmin) return back('error', 'Only workspace admins can connect Google Calendar.');
+  try {
+    const { email } = await completeGoogleConnection({ code: String(req.query.code || ''), workspaceId: state.workspaceId, userId: user.id });
+    const ws = db.workspaces.find((w) => w.id === state.workspaceId);
+    if (ws) logAudit(ws.id, user, 'GOOGLE_CALENDAR_CONNECTED', 'workspace', ws.id, { googleEmail: email });
+    saveDb();
+    return back('connected');
+  } catch (err) {
+    console.error('[structura] Google connect failed:', err instanceof Error ? err.message : err);
+    return back('error', err instanceof Error ? err.message.slice(0, 160) : 'Google sign-in failed.');
+  }
+});
+
+app.post('/api/integrations/google/disconnect', requireWorkspace, requireInternalRole, async (req: AuthedRequest, res) => {
+  if (!canManageGoogle(req)) return res.status(403).json({ error: 'Only workspace admins can disconnect Google Calendar.' });
+  try {
+    await disconnectGoogle(req.tenant!.workspace.id);
+  } catch (err) {
+    return res.status(502).json({ error: err instanceof Error ? err.message : 'Could not disconnect Google.' });
+  }
+  logAudit(req.tenant!.workspace.id, req.tenant!.user, 'GOOGLE_CALENDAR_DISCONNECTED', 'workspace', req.tenant!.workspace.id);
+  saveDb();
   res.json({ ok: true });
+});
+
+app.post('/api/integrations/google/reminder', requireWorkspace, requireInternalRole, (req: AuthedRequest, res) => {
+  if (!canManageGoogle(req)) return res.status(403).json({ error: 'Only workspace admins can change this.' });
+  const db = getDb();
+  const ws = db.workspaces.find((w) => w.id === req.tenant!.workspace.id);
+  if (!ws) return res.status(404).json({ error: 'Workspace not found.' });
+  const action = req.body?.action;
+  ws.googleReminder = ws.googleReminder || {};
+  if (action === 'dismiss') ws.googleReminder.dismissedAt = new Date().toISOString();
+  else if (action === 'snooze') ws.googleReminder.snoozedUntil = new Date(Date.now() + 3 * 86_400_000).toISOString();
+  else return res.status(400).json({ error: 'Unknown action.' });
+  saveDb();
+  res.json({ ok: true, googleReminder: ws.googleReminder });
 });
 
 // ---------------------------------------------------------------------------
