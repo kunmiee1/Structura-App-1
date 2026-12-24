@@ -85,7 +85,7 @@ export async function performWorkspaceTask(
     input.customInstruction
       ? `Additional User Instruction: ${input.customInstruction}`
       : '',
-    `Produce practical, concrete, business-ready output tailored to a modern Nigerian/African professional services & operations team (use ₦ NGN if referencing currency). Avoid filler phrases.`,
+    `Produce practical, concrete, business-ready output tailored to a modern professional services & operations team anywhere in the world (use the workspace's currency, or neutral wording, when referencing money). Avoid filler phrases.`,
   ]
     .filter(Boolean)
     .join('\n');

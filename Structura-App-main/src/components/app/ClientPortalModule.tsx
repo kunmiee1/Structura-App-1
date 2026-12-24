@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest } from '../../lib/api';
-import { formatNaira, formatNairaCompact } from '../../lib/format';
+import { useCurrency } from '../../context/CurrencyContext';
 import type {
   CalendarEvent,
   Client,
@@ -23,6 +23,9 @@ import { StatusText } from '../ui/StructuraMark';
 import { formatDateRange } from './WorkFields';
 
 export function ClientPortalOverview({ onNavigateTab }: { onNavigateTab: (tab: string) => void }) {
+  const { formatMoney, formatIn, convert, currency: displayCurrency } = useCurrency();
+  const money = (n: number, from = 'NGN') => formatMoney(n, from, { compact: true });
+  const moneyFull = (n: number, from = 'NGN') => formatMoney(n, from);
   const { session } = useAuth();
   const wsId = session?.activeWorkspace.id;
 
@@ -52,7 +55,7 @@ export function ClientPortalOverview({ onNavigateTab }: { onNavigateTab: (tab: s
     });
   }, [wsId]);
 
-  const totalBilled = invoices.reduce((s, x) => s + x.totalAmount, 0);
+  const totalBilled = invoices.reduce((s, x) => s + convert(x.totalAmount, x.currency, 'NGN'), 0);
   const completedTasks = tasks.filter((t) => t.status === 'completed').length;
 
   return (
@@ -89,7 +92,7 @@ export function ClientPortalOverview({ onNavigateTab }: { onNavigateTab: (tab: s
           <div className="min-w-0">
             <p className="text-xs text-[#3F6B54] dark:text-[#A5D9BE]">Billed</p>
             <p className="text-lg font-bold text-[#143D29] dark:text-[#F0FBF5] tabular-nums truncate">
-              {formatNairaCompact(totalBilled)}
+              {money(totalBilled)}
             </p>
           </div>
         </button>
@@ -232,7 +235,7 @@ export function ClientPortalOverview({ onNavigateTab }: { onNavigateTab: (tab: s
                   </div>
                   <div className="text-right shrink-0">
                     <p className="font-mono text-sm font-semibold text-[#2E0B18] dark:text-[#F8EFF2] tabular-nums">
-                      {formatNaira(inv.totalAmount)}
+                      {moneyFull(inv.totalAmount, inv.currency)}
                     </p>
                     <StatusText
                       label={inv.status}

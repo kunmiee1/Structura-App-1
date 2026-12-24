@@ -9,8 +9,14 @@ export interface InvoiceExportOptions {
   accentColor?: string;
 }
 
+/** Amount in the invoice's own currency, e.g. "USD 1,250.00". */
+let exportCurrency = 'NGN';
 function formatNairaPlain(amount: number): string {
-  return `NGN ${Math.round(amount).toLocaleString('en-NG')}`;
+  const decimals = exportCurrency === 'NGN' ? 0 : 2;
+  return `${exportCurrency} ${Number(amount || 0).toLocaleString('en-US', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  })}`;
 }
 
 function loadImageSafe(src?: string): Promise<HTMLImageElement | null> {
@@ -68,6 +74,7 @@ export async function renderInvoiceCanvas(
   workspace: Workspace,
   options: InvoiceExportOptions
 ): Promise<HTMLCanvasElement> {
+  exportCurrency = (invoice.currency || 'NGN').toUpperCase();
   const W = 1240;
   const H = 1754;
   const canvas = document.createElement('canvas');
@@ -125,7 +132,7 @@ export async function renderInvoiceCanvas(
     const contactLine = [companyEmail, companyPhone].filter(Boolean).join('  ·  ');
     if (contactLine) ctx.fillText(contactLine, textX, 154);
     if (options.showTaxInfo && profile?.taxId) {
-      ctx.fillText(`TIN: ${profile.taxId}`, textX, 182);
+      ctx.fillText(`Tax ID: ${profile.taxId}`, textX, 182);
     }
 
     ctx.textAlign = 'right';
@@ -222,7 +229,7 @@ export async function renderInvoiceCanvas(
     const contactLine = [companyEmail, companyPhone].filter(Boolean).join('  ·  ');
     if (contactLine) ctx.fillText(contactLine, textX, 152);
     if (options.showTaxInfo && profile?.taxId) {
-      ctx.fillText(`TIN: ${profile.taxId}`, textX, 178);
+      ctx.fillText(`Tax ID: ${profile.taxId}`, textX, 178);
     }
 
     ctx.textAlign = 'right';
@@ -372,7 +379,7 @@ export async function renderInvoiceCanvas(
   ];
   if (options.showTaxInfo) {
     totalRows.push({
-      label: `VAT (${invoice.taxRate}%)`,
+      label: `Tax (${invoice.taxRate}%)`,
       value: formatNairaPlain(taxAmount),
     });
   }

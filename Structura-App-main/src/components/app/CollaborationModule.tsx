@@ -32,6 +32,19 @@ import { OptionPills, SegmentedTabs, SlideOverDrawer } from '../ui/StructuraMark
 import { uploadWorkspaceFile } from '../../lib/fileUpload';
 import { FilePreviewModal } from './FilePreview';
 
+/** Short name of this device's time zone, e.g. "GMT+1" or "EST". */
+const LOCAL_TZ_LABEL = (() => {
+  try {
+    return (
+      new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' })
+        .formatToParts(new Date())
+        .find((p) => p.type === 'timeZoneName')?.value || ''
+    );
+  } catch {
+    return '';
+  }
+})();
+
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 /** Local YYYY-MM-DD for a date (calendar events are stored as local "YYYY-MM-DDTHH:mm"). */
@@ -1039,7 +1052,7 @@ export function CalendarModule() {
                     {filteredTimeline.length}
                   </span>
                 </div>
-                <span className="text-xs text-[#7E636C] dark:text-[#C2A4AE]">WAT</span>
+                <span className="text-xs text-[#7E636C] dark:text-[#C2A4AE]">{LOCAL_TZ_LABEL}</span>
               </div>
 
               {filteredTimeline.length === 0 ? (

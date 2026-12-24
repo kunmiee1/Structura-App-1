@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest } from '../../lib/api';
-import { formatNaira } from '../../lib/format';
+import { useCurrency } from '../../context/CurrencyContext';
 import type {
   Client,
   Invoice,
@@ -34,6 +34,9 @@ const CLIENT_CARD_TINTS = [
 ];
 
 export function ClientsModule() {
+  const { formatMoney, formatIn, convert, currency: displayCurrency } = useCurrency();
+  const money = (n: number, from = 'NGN') => formatMoney(n, from, { compact: true });
+  const moneyFull = (n: number, from = 'NGN') => formatMoney(n, from);
   const { session, can } = useAuth();
   const wsId = session?.activeWorkspace.id;
 
@@ -450,7 +453,7 @@ export function ClientsModule() {
 
             <div>
               <p className="text-xs font-semibold text-[#70555E] dark:text-[#C2A4AE] mb-2">
-                Invoices (NGN)
+                Invoices ({displayCurrency})
               </p>
               <div className="space-y-2">
                 {invoices.filter((i) => i.clientId === selectedClient.id).length === 0 ? (
@@ -467,7 +470,7 @@ export function ClientsModule() {
                           {i.invoiceNumber}
                         </span>
                         <span className="font-bold text-[#1D7A4E] dark:text-[#7CE0AD] tabular-nums">
-                          {formatNaira(i.totalAmount)} · {i.status}
+                          {moneyFull(i.totalAmount, i.currency)} · {i.status}
                         </span>
                       </div>
                     ))
@@ -771,7 +774,7 @@ export function ClientsModule() {
                 required
                 value={newForm.businessName}
                 onChange={(e) => setNewForm({ ...newForm, businessName: e.target.value })}
-                placeholder="PayFlow Nigeria Ltd"
+                placeholder="PayFlow Ltd"
                 className="w-full px-3.5 py-2.5 text-sm input-surface rounded-xl"
               />
             </div>

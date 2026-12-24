@@ -103,7 +103,17 @@ import {
   currencyForCountry,
   getRates,
   isSupportedCurrency,
+  toBaseAmount,
 } from './server/currency.ts';
+
+/** Convert to NGN with a given rate table; unknown currencies are counted as-is. */
+function convertToBaseSync(amount: number, currency: string | undefined, rates: Record<string, number>): number {
+  const code = (currency || 'NGN').toUpperCase();
+  const n = Number.isFinite(amount) ? amount : 0;
+  if (code === 'NGN') return n;
+  const r = rates[code];
+  return r ? n / r : n;
+}
 
 const app = express();
 app.set('trust proxy', 1);
@@ -305,7 +315,7 @@ function createWorkspaceForOwner(
     industry: opts.industry || 'Professional Services',
     website: '',
     billingEmail: opts.billingEmail,
-    address: opts.address || 'Lagos, Nigeria',
+    address: opts.address || '',
     currency: 'NGN',
     ownerId,
     createdAt: new Date().toISOString(),
@@ -379,7 +389,7 @@ function provisionNewAccount(
     avatarUrl: opts.avatarUrl || '/src/assets/images/avatar_admin_user_1795368211943.jpg',
     jobTitle: 'Workspace Owner',
     phone: '',
-    timezone: 'Africa/Lagos',
+    timezone: 'UTC',
     platformRole: 'user' as const,
     isActive: true,
     createdAt: new Date().toISOString(),
@@ -1137,7 +1147,7 @@ app.post('/api/workspaces', requireAuth, (req: AuthedRequest, res) => {
     industry: String(industry || 'Business Advisory').trim(),
     website: String(website || '').trim(),
     billingEmail: req.auth!.user.email,
-    address: 'Lagos, Nigeria',
+    address: '',
     currency: 'NGN',
     ownerId: req.auth!.user.id,
     createdAt: new Date().toISOString(),
@@ -2453,7 +2463,7 @@ async function syncEventToGoogle(db: DatabaseState, event: CalendarEvent, actor:
         description,
         startAt: event.startAt,
         endAt: event.endAt,
-        timeZone: isValidTimeZone(actor.timezone) ? actor.timezone! : 'Africa/Lagos',
+        timeZone: isValidTimeZone(actor.timezone) ? actor.timezone! : 'UTC',
         location: link && link === event.meetUrl ? undefined : event.locationOrLink,
         attendees,
         withMeet: event.addMeet ?? MEET_EVENT_TYPES.has(event.eventType),
@@ -3473,6 +3483,10 @@ app.post(
     if (!clientId || !Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: 'Client and at least one line item are required' });
     }
+    const invoiceCurrency = typeof currency === 'string' && currency.trim() ? currency.trim().toUpperCase() : 'NGN';
+    if (!isSupportedCurrency(invoiceCurrency)) {
+      return res.status(400).json({ error: 'That currency is not supported.' });
+    }
     const db = getDb();
     const wsId = req.tenant!.workspace.id;
     const prefix = req.tenant!.workspace.invoiceProfile?.invoicePrefix || 'STR';
@@ -3490,7 +3504,7 @@ app.post(
       invoiceNumber: `${prefix}-2026-${Math.floor(200 + Math.random() * 799)}`,
       issueDate: issueDate || new Date().toISOString().slice(0, 10),
       dueDate: dueDate || '2026-12-15',
-      currency: currency || 'NGN',
+      currency: invoiceCurrency,
       items: items.map((it: { description: string; quantity: number; unitPrice: number }) => ({
         id: newId('ii'),
         description: String(it.description || 'Consulting Services'),
@@ -3549,6 +3563,7 @@ app.patch(
             workspaceName: req.tenant!.workspace.name,
             invoiceNumber: invoice.invoiceNumber,
             amount: invoice.totalAmount,
+            currency: invoice.currency,
             dueDate: invoice.dueDate,
           })
         );
@@ -3752,7 +3767,11 @@ app.post('/api/payments/initialize', requireWorkspace, async (req: AuthedRequest
     ) {
       return res.status(403).json({ error: 'Access denied to this invoice.' });
     }
-    amountNgn = Math.max(100, Math.round(inv.totalAmount));
+    const converted = await toBaseAmount(inv.totalAmount, inv.currency);
+    if (converted === null) {
+      return res.status(503).json({ error: `Online payment for ${inv.currency} invoices is unavailable right now. Please try again later.` });
+    }
+    amountNgn = Math.max(100, Math.round(converted));
     targetId = inv.id;
     targetLabel = `Invoice ${inv.invoiceNumber}`;
   } else {
@@ -3941,7 +3960,7 @@ app.patch(
 // ---------------------------------------------------------------------------
 // Analytics, Reports, Admin, Search & Notifications
 // ---------------------------------------------------------------------------
-app.get('/api/analytics', requireWorkspace, requireInternalRole, (req: AuthedRequest, res) => {
+app.get('/api/analytics', requireWorkspace, requireInternalRole, async (req: AuthedRequest, res) => {
   if (req.query.scope === 'full') {
     const isSuperAdmin = req.tenant!.user.platformRole === 'superadmin';
     const { planFeatures } = resolveWorkspacePlanState(req.tenant!.workspace.id, isSuperAdmin);
@@ -3962,13 +3981,17 @@ app.get('/api/analytics', requireWorkspace, requireInternalRole, (req: AuthedReq
   const invoices = db.invoices.filter((i) => i.workspaceId === wsId);
   const leads = db.leads.filter((l) => l.workspaceId === wsId);
   const today = new Date().toISOString().slice(0, 10);
+  // Totals are reported in NGN (the base); the app converts them to each viewer's currency.
+  const { rates: fxRates } = await getRates();
+  const invoiceNgn = (i: { totalAmount: number; currency?: string }) =>
+    convertToBaseSync(i.totalAmount, i.currency, fxRates);
 
   const paidRevenue = invoices
     .filter((i) => i.status === 'paid')
-    .reduce((sum, i) => sum + i.totalAmount, 0);
+    .reduce((sum, i) => sum + invoiceNgn(i), 0);
   const outstandingRevenue = invoices
     .filter((i) => i.status === 'sent' || i.status === 'overdue')
-    .reduce((sum, i) => sum + i.totalAmount, 0);
+    .reduce((sum, i) => sum + invoiceNgn(i), 0);
   const pipelineValue = leads
     .filter((l) => l.stage !== 'lost')
     .reduce((sum, l) => sum + l.dealValue, 0);
@@ -4113,7 +4136,7 @@ app.post(
         avatarUrl: '',
         jobTitle: String(jobTitle || '').trim().slice(0, 120),
         phone: '',
-        timezone: 'Africa/Lagos',
+        timezone: 'UTC',
         isActive: true,
         createdAt: new Date().toISOString(),
       };
@@ -4331,7 +4354,7 @@ app.get('/api/search', requireWorkspace, (req: AuthedRequest, res) => {
 
   for (const inv of db.invoices.filter((x) => x.workspaceId === wsId && (!isClient || x.clientId === portalClientId))) {
     if (inv.invoiceNumber.toLowerCase().includes(q)) {
-      results.push({ type: 'Invoice', id: inv.id, title: inv.invoiceNumber, subtitle: `₦${inv.totalAmount.toLocaleString('en-NG')} · ${inv.status}`, route: 'billing' });
+      results.push({ type: 'Invoice', id: inv.id, title: inv.invoiceNumber, subtitle: `${inv.currency || 'NGN'} ${inv.totalAmount.toLocaleString('en-US')} · ${inv.status}`, route: 'billing' });
     }
   }
 
@@ -4341,7 +4364,10 @@ app.get('/api/search', requireWorkspace, (req: AuthedRequest, res) => {
 // ---------------------------------------------------------------------------
 // Platform SuperAdmin SaaS Control Endpoints
 // ---------------------------------------------------------------------------
-app.get('/api/superadmin/overview', requireSuperAdmin, (_req: AuthedRequest, res) => {
+app.get('/api/superadmin/overview', requireSuperAdmin, async (_req: AuthedRequest, res) => {
+  const { rates: fxRates } = await getRates();
+  const invoiceNgn = (i: { totalAmount: number; currency?: string }) =>
+    convertToBaseSync(i.totalAmount, i.currency, fxRates);
   const db = getDb();
   const tenants = db.workspaces.map((workspace) => {
     const owner = db.profiles.find((p) => p.id === workspace.ownerId) || null;
@@ -4357,10 +4383,10 @@ app.get('/api/superadmin/overview', requireSuperAdmin, (_req: AuthedRequest, res
     const invoices = db.invoices.filter((i) => i.workspaceId === workspace.id);
     const paidRevenue = invoices
       .filter((i) => i.status === 'paid')
-      .reduce((sum, i) => sum + i.totalAmount, 0);
+      .reduce((sum, i) => sum + invoiceNgn(i), 0);
     const outstandingRevenue = invoices
       .filter((i) => i.status === 'sent' || i.status === 'overdue')
-      .reduce((sum, i) => sum + i.totalAmount, 0);
+      .reduce((sum, i) => sum + invoiceNgn(i), 0);
 
     return {
       workspace,
@@ -4421,7 +4447,7 @@ app.post('/api/superadmin/workspaces', requireSuperAdmin, async (req: AuthedRequ
       avatarUrl: '/src/assets/images/avatar_admin_user_1795368211943.jpg',
       jobTitle: `Managing Director, ${String(companyName).trim()}`,
       phone: '',
-      timezone: 'Africa/Lagos',
+      timezone: 'UTC',
       platformRole: 'user',
       isActive: true,
       createdAt: new Date().toISOString(),
@@ -4446,7 +4472,7 @@ app.post('/api/superadmin/workspaces', requireSuperAdmin, async (req: AuthedRequ
     industry: String(industry || 'Business Advisory').trim(),
     website: '',
     billingEmail: normalizedEmail,
-    address: String(address || 'Victoria Island, Lagos, Nigeria').trim(),
+    address: String(address || '').trim(),
     currency: 'NGN',
     ownerId: owner.id,
     createdAt: new Date().toISOString(),

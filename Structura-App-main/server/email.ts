@@ -277,6 +277,15 @@ export async function sendBatch(
 
 const naira = (amount: number) =>
   `₦${Number(amount || 0).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money = (amount: number, currency = 'NGN') => {
+  const code = (currency || 'NGN').toUpperCase();
+  if (code === 'NGN') return naira(amount);
+  try {
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency: code }).format(amount);
+  } catch {
+    return `${code} ${Number(amount || 0).toLocaleString('en-US')}`;
+  }
+};
 
 const p = (html: string) =>
   `<p style="margin:0 0 16px;font-size:15px;line-height:1.65;color:${BRAND.ink};">${html}</p>`;
@@ -461,17 +470,18 @@ export const emails = {
     workspaceName: string;
     invoiceNumber: string;
     amount: number;
+    currency?: string;
     dueDate?: string;
   }): Omit<OutgoingEmail, 'to'> {
     const details = [
       { label: 'Invoice', value: opts.invoiceNumber },
-      { label: 'Amount due', value: naira(opts.amount) },
+      { label: 'Amount due', value: money(opts.amount, opts.currency) },
     ];
     if (opts.dueDate) details.push({ label: 'Due date', value: opts.dueDate });
     return {
       subject: `Invoice ${opts.invoiceNumber} from ${opts.workspaceName}`,
       html: renderEmail({
-        preheader: `${naira(opts.amount)} due${opts.dueDate ? ` by ${opts.dueDate}` : ''}.`,
+        preheader: `${money(opts.amount, opts.currency)} due${opts.dueDate ? ` by ${opts.dueDate}` : ''}.`,
         eyebrow: 'New invoice',
         title: `You have a new invoice`,
         bodyHtml:

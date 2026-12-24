@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Loader2, RefreshCw, Search } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
-import { formatNaira } from '../../lib/format';
+import { useCurrency } from '../../context/CurrencyContext';
 import type { PaymentTransaction } from '../../types/database';
 import { EmptyState, SegmentedTabs } from '../ui/StructuraMark';
 
@@ -34,6 +34,9 @@ function when(iso?: string) {
 }
 
 export function SuperAdminPayments() {
+  const { formatMoney, formatIn, convert, currency: displayCurrency } = useCurrency();
+  const money = (n: number, from = 'NGN') => formatMoney(n, from, { compact: true });
+  const moneyFull = (n: number, from = 'NGN') => formatMoney(n, from);
   const [data, setData] = useState<PaymentsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -119,7 +122,7 @@ export function SuperAdminPayments() {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[
-          { label: 'Collected (live)', value: totals ? formatNaira(totals.liveCollectedNgn) : '—', sub: `${totals?.liveSuccessCount ?? 0} payments` },
+          { label: 'Collected (live)', value: totals ? moneyFull(totals.liveCollectedNgn) : '—', sub: `${totals?.liveSuccessCount ?? 0} payments` },
           { label: 'Pending', value: String(totals?.pendingCount ?? '—'), sub: 'Awaiting confirmation' },
           { label: 'Failed', value: String(totals?.failedCount ?? '—'), sub: 'Declined or abandoned' },
           { label: 'Test payments', value: String(totals?.testCount ?? '—'), sub: 'Sandbox only' },
@@ -214,7 +217,7 @@ export function SuperAdminPayments() {
                       <p className="text-xs text-[#7E636C] dark:text-[#C2A4AE] mt-0.5">{tx.payerEmail}</p>
                     </td>
                     <td className="py-3 px-4 text-right font-semibold tabular-nums text-[#2E0B18] dark:text-[#F8EFF2]">
-                      {formatNaira(tx.amountNgn)}
+                      {moneyFull(tx.amountNgn)}
                     </td>
                     <td className="py-3 px-4">
                       <div className="flex flex-wrap items-center gap-1.5">

@@ -24,7 +24,7 @@ export default defineConfig(() => {
           name: 'StructuraHQ — Business Operations',
           short_name: 'StructuraHQ',
           description:
-            'Multi-tenant business operations workspace unifying projects, AI task execution, CRM, SOPs, files, calendar, and Naira billing.',
+            'Multi-tenant business operations workspace unifying projects, AI task execution, CRM, SOPs, files, calendar, and multi-currency billing.',
           start_url: '/',
           scope: '/',
           display: 'standalone',

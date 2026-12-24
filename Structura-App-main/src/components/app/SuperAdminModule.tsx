@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest } from '../../lib/api';
-import { formatNaira, formatNairaCompact } from '../../lib/format';
+import { useCurrency } from '../../context/CurrencyContext';
 import type {
   AuditLog,
   ContactInquiry,
@@ -83,6 +83,9 @@ export function SuperAdminModule({
   activeSection: 'sa_overview' | 'sa_companies' | 'sa_plans' | 'sa_payments' | 'sa_support' | 'sa_inquiries';
   onInspectWorkspace: (workspaceId: string) => Promise<void>;
 }) {
+  const { formatMoney, formatIn, convert, currency: displayCurrency } = useCurrency();
+  const money = (n: number, from = 'NGN') => formatMoney(n, from, { compact: true });
+  const moneyFull = (n: number, from = 'NGN') => formatMoney(n, from);
   const { refreshSession } = useAuth();
   const [data, setData] = useState<SuperAdminOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -97,7 +100,7 @@ export function SuperAdminModule({
   const [companyForm, setCompanyForm] = useState({
     companyName: '',
     industry: 'Management & Strategy Consulting',
-    address: 'Victoria Island, Lagos, Nigeria',
+    address: '',
     ownerName: '',
     ownerEmail: '',
     planId: 'plan_operations',
@@ -132,7 +135,7 @@ export function SuperAdminModule({
     setCompanyForm({
       companyName: '',
       industry: 'Management & Strategy Consulting',
-      address: 'Victoria Island, Lagos, Nigeria',
+      address: '',
       ownerName: '',
       ownerEmail: '',
       planId: 'plan_operations',
@@ -280,7 +283,7 @@ export function SuperAdminModule({
             {activeSection === 'sa_inquiries' && 'Payments, Inquiries & Audit'}
           </h1>
           <p className="text-sm text-[#70555E] dark:text-[#C2A4AE] mt-0.5 tabular-nums">
-            {data.metrics.totalCompanies} companies · {formatNaira(data.metrics.platformMrr)}/mo SaaS MRR
+            {data.metrics.totalCompanies} companies · {moneyFull(data.metrics.platformMrr)}/mo SaaS MRR
           </p>
         </div>
         <button
@@ -315,7 +318,7 @@ export function SuperAdminModule({
           <div className="min-w-0">
             <p className="text-xs font-medium text-[#3F6B54] dark:text-[#A5D9BE]">SaaS MRR</p>
             <p className="text-lg sm:text-xl font-bold text-[#143D29] dark:text-[#F0FBF5] tabular-nums truncate">
-              {formatNaira(data.metrics.platformMrr)}
+              {moneyFull(data.metrics.platformMrr)}
             </p>
           </div>
         </div>
@@ -348,7 +351,7 @@ export function SuperAdminModule({
           <div className="min-w-0">
             <p className="text-xs font-medium text-[#7D4B5A] dark:text-[#D9B4C0]">Tenant GMV</p>
             <p className="text-lg sm:text-xl font-bold text-[#2E0B18] dark:text-[#F8EFF2] tabular-nums truncate">
-              {formatNairaCompact(data.metrics.totalTenantRevenue)}
+              {money(data.metrics.totalTenantRevenue)}
             </p>
           </div>
         </div>
@@ -421,7 +424,7 @@ export function SuperAdminModule({
                     <div>
                       <p className="text-[11px] text-[#70555E] dark:text-[#C2A4AE]">Plan</p>
                       <p className="font-mono text-xs sm:text-sm font-bold text-[#2E0B18] dark:text-[#F8EFF2] tabular-nums mt-0.5 truncate">
-                        {t.plan?.name || 'Starter'} · {formatNairaCompact(planPrice)}
+                        {t.plan?.name || 'Starter'} · {money(planPrice)}
                       </p>
                     </div>
                     <div>
@@ -433,7 +436,7 @@ export function SuperAdminModule({
                     <div>
                       <p className="text-[11px] text-[#70555E] dark:text-[#C2A4AE]">Paid GMV</p>
                       <p className="font-mono text-xs sm:text-sm font-bold text-[#1D7A4E] dark:text-[#7CE0AD] tabular-nums mt-0.5">
-                        {formatNairaCompact(t.paidRevenue)}
+                        {money(t.paidRevenue)}
                       </p>
                     </div>
                   </div>
@@ -501,7 +504,7 @@ export function SuperAdminModule({
       {(activeSection === 'sa_overview' || activeSection === 'sa_plans') && (
         <div className="bento-card p-6 space-y-5">
           <h2 className="text-lg font-semibold text-[#2E0B18] dark:text-[#F8EFF2]">
-            Pricing Plans &amp; Feature Gates (NGN)
+            Pricing Plans &amp; Feature Gates
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {data.plans.map((plan, idx) => (
@@ -518,11 +521,11 @@ export function SuperAdminModule({
                   </h3>
                   <div className="mt-3 font-mono tabular-nums">
                     <p className="text-2xl font-bold text-[#2E0B18] dark:text-[#F8EFF2]">
-                      {formatNaira(plan.monthlyPrice)}
+                      {moneyFull(plan.monthlyPrice)}
                       <span className="text-xs font-sans font-normal text-[#70555E]"> / mo</span>
                     </p>
                     <p className="text-xs text-[#70555E] dark:text-[#C2A4AE] mt-0.5">
-                      Annual: {formatNaira(plan.annualPrice)} / mo · {plan.clientLimit} clients · {plan.seatLimit} seats
+                      Annual: {moneyFull(plan.annualPrice)} / mo · {plan.clientLimit} clients · {plan.seatLimit} seats
                     </p>
                   </div>
 
@@ -596,7 +599,7 @@ export function SuperAdminModule({
                     </div>
                     <div className="text-right shrink-0">
                       <p className="font-mono text-sm font-bold text-[#143D29] dark:text-[#F0FBF5] tabular-nums">
-                        {formatNaira(tx.amountNgn)}
+                        {moneyFull(tx.amountNgn)}
                       </p>
                       <StatusText
                         label={`${tx.status}${tx.mode === 'test' ? ' · test' : ''}`}
@@ -775,7 +778,7 @@ export function SuperAdminModule({
                 >
                   {data.plans.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name} ({formatNaira(p.monthlyPrice)})
+                      {p.name} ({moneyFull(p.monthlyPrice)})
                     </option>
                   ))}
                 </select>
@@ -929,7 +932,7 @@ export function SuperAdminModule({
               required
               value={companyForm.companyName}
               onChange={(e) => setCompanyForm({ ...companyForm, companyName: e.target.value })}
-              placeholder="e.g. Lagos Meridian Advisory"
+              placeholder="e.g. Meridian Advisory"
               className="w-full px-3.5 py-2.5 text-sm input-surface rounded-xl"
             />
           </div>
@@ -971,7 +974,7 @@ export function SuperAdminModule({
               items={data.plans.map((p, idx) => ({
                 value: p.id,
                 label: p.name,
-                hint: `${formatNaira(p.monthlyPrice)}/mo`,
+                hint: `${moneyFull(p.monthlyPrice)}/mo`,
                 tone: (['sand', 'lavender', 'sage'] as const)[idx % 3],
               }))}
             />
@@ -998,7 +1001,7 @@ export function SuperAdminModule({
         open={Boolean(editingPlan)}
         onClose={() => setEditingPlan(null)}
         title={editingPlan ? `Edit ${editingPlan.name} Plan` : 'Edit Plan'}
-        subtitle="Update NGN pricing, limits, and gated features"
+        subtitle="Update base prices (NGN, converted for each visitor), limits, and gated features"
         icon={CreditCard}
         tone="lavender"
         maxWidth="sm:max-w-lg"
@@ -1037,7 +1040,7 @@ export function SuperAdminModule({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-[#2E0B18] dark:text-[#F8EFF2] mb-1">
-                  Monthly (₦)
+                  Monthly (base, NGN)
                 </label>
                 <input
                   type="number"
@@ -1051,7 +1054,7 @@ export function SuperAdminModule({
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[#2E0B18] dark:text-[#F8EFF2] mb-1">
-                  Annual (₦/mo)
+                  Annual (base, NGN /mo)
                 </label>
                 <input
                   type="number"

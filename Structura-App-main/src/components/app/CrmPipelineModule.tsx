@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest } from '../../lib/api';
-import { formatNaira, formatNairaCompact } from '../../lib/format';
+import { useCurrency } from '../../context/CurrencyContext';
 import type { Lead, PipelineStage } from '../../types/database';
 import {
   OptionPills,
@@ -26,7 +26,17 @@ const STAGES: { key: PipelineStage; label: string; tint: string; badge: string }
   { key: 'lost', label: 'Lost', tint: 'section-cream', badge: 'text-[#70555E] dark:text-[#C2A4AE]' },
 ];
 
+/** Round to two significant figures so presets read as clean numbers in any currency. */
+function niceRound(n: number): number {
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  const p = Math.pow(10, Math.floor(Math.log10(n)) - 1);
+  return Math.round(n / p) * p;
+}
+
 export function CrmPipelineModule() {
+  const { formatMoney, formatIn, convert, currency: displayCurrency } = useCurrency();
+  const money = (n: number, from = 'NGN') => formatMoney(n, from, { compact: true });
+  const moneyFull = (n: number, from = 'NGN') => formatMoney(n, from);
   const { session, can } = useAuth();
   const wsId = session?.activeWorkspace.id;
 
@@ -39,7 +49,7 @@ export function CrmPipelineModule() {
     contactName: '',
     companyName: '',
     email: '',
-    dealValue: '1500000',
+    dealValue: '',
     stage: 'new_lead' as PipelineStage,
     followUpDate: '2026-11-29',
     notes: '',
@@ -63,7 +73,11 @@ export function CrmPipelineModule() {
       '/api/crm/leads',
       {
         method: 'POST',
-        body: JSON.stringify({ ...form, dealValue: Number(form.dealValue || 0) }),
+        body: JSON.stringify({
+          ...form,
+          // Typed in the viewer's currency; stored in the base currency.
+          dealValue: Math.round(convert(Number(form.dealValue || 0), displayCurrency, 'NGN')),
+        }),
       },
       wsId
     );
@@ -72,7 +86,7 @@ export function CrmPipelineModule() {
       contactName: '',
       companyName: '',
       email: '',
-      dealValue: '1500000',
+      dealValue: '',
       stage: 'new_lead',
       followUpDate: '2026-11-29',
       notes: '',
@@ -115,7 +129,7 @@ export function CrmPipelineModule() {
             Sales Pipeline
           </h1>
           <p className="text-sm text-[#70555E] dark:text-[#C2A4AE] mt-0.5 tabular-nums">
-            {activeLeads.length} active deals · {formatNairaCompact(totalPipeline)} total value
+            {activeLeads.length} active deals · {money(totalPipeline)} total value
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -149,7 +163,7 @@ export function CrmPipelineModule() {
           <div className="min-w-0">
             <p className="text-xs font-medium text-[#5A477D] dark:text-[#C4B5E3]">Active Pipeline</p>
             <p className="text-xl font-bold text-[#251547] dark:text-[#F6F2FF] tabular-nums truncate">
-              {formatNairaCompact(totalPipeline)}
+              {money(totalPipeline)}
             </p>
           </div>
         </div>
@@ -160,7 +174,7 @@ export function CrmPipelineModule() {
           <div className="min-w-0">
             <p className="text-xs font-medium text-[#7A4B22] dark:text-[#E2BA94]">Late Stage</p>
             <p className="text-xl font-bold text-[#472509] dark:text-[#FFF4E8] tabular-nums truncate">
-              {formatNairaCompact(lateStageValue)}
+              {money(lateStageValue)}
             </p>
           </div>
         </div>
@@ -171,7 +185,7 @@ export function CrmPipelineModule() {
           <div className="min-w-0">
             <p className="text-xs font-medium text-[#3F6B54] dark:text-[#A5D9BE]">Won Value</p>
             <p className="text-xl font-bold text-[#143D29] dark:text-[#F0FBF5] tabular-nums truncate">
-              {formatNairaCompact(wonValue)}
+              {money(wonValue)}
             </p>
           </div>
         </div>
@@ -209,7 +223,7 @@ export function CrmPipelineModule() {
                   </span>
                 </div>
                 <p className="font-mono text-xs text-[#70555E] dark:text-[#C2A4AE] mb-3.5 tabular-nums">
-                  {formatNairaCompact(stageSum)}
+                  {money(stageSum)}
                 </p>
                 <div className="space-y-3 flex-1">
                   {items.map((lead) => (
@@ -226,7 +240,7 @@ export function CrmPipelineModule() {
                         {lead.contactName}
                       </p>
                       <p className={`mt-2.5 text-sm font-bold tabular-nums ${st.badge}`}>
-                        {formatNaira(lead.dealValue)}
+                        {moneyFull(lead.dealValue)}
                       </p>
                     </button>
                   ))}
@@ -261,7 +275,7 @@ export function CrmPipelineModule() {
                 </div>
                 <div className="flex items-center justify-between w-full pt-2 border-t border-black/5 dark:border-white/10">
                   <span className={`font-mono text-base font-bold tabular-nums ${st.badge}`}>
-                    {formatNaira(l.dealValue)}
+                    {moneyFull(l.dealValue)}
                   </span>
                   <span className="text-xs text-[#70555E] dark:text-[#C2A4AE] font-mono">
                     {l.followUpDate}
@@ -298,10 +312,10 @@ export function CrmPipelineModule() {
           <div className="space-y-5">
             <div className="section-sage p-5">
               <p className="text-xs font-semibold text-[#3F6B54] dark:text-[#A5D9BE]">
-                Deal Value (NGN)
+                Deal Value
               </p>
               <p className="font-mono text-2xl font-bold text-[#143D29] dark:text-[#F0FBF5] tabular-nums mt-1">
-                {formatNaira(selectedLead.dealValue)}
+                {moneyFull(selectedLead.dealValue)}
               </p>
               <p className="text-xs text-[#3F6B54] dark:text-[#A5D9BE] mt-1 font-mono">
                 Follow-up: {selectedLead.followUpDate}
@@ -373,11 +387,11 @@ export function CrmPipelineModule() {
             <div>
               <p className="text-xs font-medium text-[#7A4B22] dark:text-[#E2BA94]">Deal Size</p>
               <p className="text-xl font-bold text-[#472509] dark:text-[#FFF4E8] tabular-nums">
-                {formatNaira(Number(form.dealValue || 0))}
+                {formatIn(Number(form.dealValue || 0), displayCurrency)}
               </p>
             </div>
             <div className="flex flex-wrap gap-1.5 justify-end">
-              {['500000', '1500000', '3500000', '7500000'].map((amt) => (
+              {[500000, 1500000, 3500000, 7500000].map((ngn) => niceRound(convert(ngn, 'NGN', displayCurrency))).map(String).map((amt) => (
                 <button
                   key={amt}
                   type="button"
@@ -388,7 +402,7 @@ export function CrmPipelineModule() {
                       : 'bg-white/85 dark:bg-[#3A2414] text-[#7A4B22] dark:text-[#F5B97C]'
                   }`}
                 >
-                  {formatNairaCompact(Number(amt))}
+                  {formatIn(Number(amt), displayCurrency, { compact: true })}
                 </button>
               ))}
             </div>
@@ -403,7 +417,7 @@ export function CrmPipelineModule() {
                 required
                 value={form.companyName}
                 onChange={(e) => setForm({ ...form, companyName: e.target.value })}
-                placeholder="Lekki Energy Partners"
+                placeholder="Northwind Energy Partners"
                 className="w-full px-3.5 py-2.5 text-sm input-surface rounded-xl"
               />
             </div>
@@ -431,13 +445,13 @@ export function CrmPipelineModule() {
                 required
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
-                placeholder="ngozi@lekkienergy.ng"
+                placeholder="alex@northwind.com"
                 className="w-full px-3.5 py-2.5 text-sm input-surface rounded-xl"
               />
             </div>
             <div>
               <label className="block text-xs font-semibold text-[#2E0B18] dark:text-[#F8EFF2] mb-1.5">
-                Deal Value (₦)
+                Deal Value ({displayCurrency})
               </label>
               <input
                 type="number"

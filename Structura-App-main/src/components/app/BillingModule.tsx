@@ -17,7 +17,6 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest } from '../../lib/api';
-import { formatNaira, formatNairaCompact } from '../../lib/format';
 import { ChargedInNairaNote, CurrencySwitcher, useCurrency } from '../../context/CurrencyContext';
 import {
   downloadInvoicePdf,
@@ -50,6 +49,9 @@ interface DraftLineItem {
 }
 
 export function BillingModule() {
+  const { formatMoney, formatIn, convert, currency: displayCurrency, supported: supportedCurrencies } = useCurrency();
+  const money = (n: number, from = 'NGN') => formatMoney(n, from, { compact: true });
+  const moneyFull = (n: number, from = 'NGN') => formatMoney(n, from);
   const { session, can, refreshSession } = useAuth();
   const wsId = session?.activeWorkspace.id;
   const workspace = session?.activeWorkspace;
@@ -98,13 +100,14 @@ export function BillingModule() {
   const [invForm, setInvForm] = useState({
     clientId: '',
     dueDate: new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10),
-    taxRate: 7.5,
+    taxRate: 0,
     discountAmount: 0,
+    currency: '',
     templateStyle: 'executive' as InvoiceTemplateStyle,
-    notes: workspace?.invoiceProfile?.defaultNotes || 'Net 14 payment terms · NGN settlement.',
+    notes: workspace?.invoiceProfile?.defaultNotes || 'Net 14 payment terms.',
   });
   const [lineItems, setLineItems] = useState<DraftLineItem[]>([
-    { description: 'Monthly Advisory Retainer', quantity: 1, unitPrice: 850000 },
+    { description: 'Monthly Advisory Retainer', quantity: 1, unitPrice: 0 },
   ]);
 
   const load = async () => {
@@ -221,6 +224,7 @@ export function BillingModule() {
           dueDate: invForm.dueDate,
           taxRate: Number(invForm.taxRate),
           discountAmount: Number(invForm.discountAmount),
+          currency: draftCurrency,
           templateStyle: invForm.templateStyle,
           notes: invForm.notes,
           items: validItems.map((it) => ({
@@ -263,15 +267,22 @@ export function BillingModule() {
     }
   };
 
-  const paidSum = invoices.filter((i) => i.status === 'paid').reduce((s, i) => s + i.totalAmount, 0);
+  const paidSum = invoices.filter((i) => i.status === 'paid').reduce((s, i) => s + convert(i.totalAmount, i.currency, 'NGN'), 0);
   const pendingSum = invoices
     .filter((i) => i.status === 'sent' || i.status === 'draft')
-    .reduce((s, i) => s + i.totalAmount, 0);
+    .reduce((s, i) => s + convert(i.totalAmount, i.currency, 'NGN'), 0);
   const overdueSum = invoices
     .filter((i) => i.status === 'overdue')
-    .reduce((s, i) => s + i.totalAmount, 0);
+    .reduce((s, i) => s + convert(i.totalAmount, i.currency, 'NGN'), 0);
   const totalSum = paidSum + pendingSum + overdueSum;
   const collectionRate = totalSum > 0 ? Math.round((paidSum / totalSum) * 100) : 100;
+
+  const draftCurrency = invForm.currency || displayCurrency;
+  const openCreateInvoice = () => {
+    setInvForm((f) => ({ ...f, currency: displayCurrency }));
+    setLineItems((prev) => (prev.length === 1 && !prev[0].unitPrice ? [{ ...prev[0], unitPrice: 0 }] : prev));
+    setShowCreateInvoice(true);
+  };
 
   const draftSubtotal = lineItems.reduce((s, it) => s + Number(it.quantity) * Number(it.unitPrice), 0);
   const draftTotal = Math.max(
@@ -282,7 +293,7 @@ export function BillingModule() {
   const kpis: BentoKpiItem[] = [
     {
       label: 'Collected',
-      value: formatNairaCompact(paidSum),
+      value: money(paidSum),
       leftLabel: 'Paid',
       leftVal: invoices.filter((i) => i.status === 'paid').length,
       rightLabel: 'Rate',
@@ -294,10 +305,10 @@ export function BillingModule() {
     },
     {
       label: 'Open Balance',
-      value: formatNairaCompact(pendingSum),
+      value: money(pendingSum),
       leftLabel: 'Pending',
       leftVal: invoices.filter((i) => i.status === 'sent' || i.status === 'draft').length,
-      rightLabel: 'NGN',
+      rightLabel: displayCurrency,
       rightVal: 'Active',
       ratio: 0.5,
       color: '#B45309',
@@ -306,7 +317,7 @@ export function BillingModule() {
     },
     {
       label: 'Overdue',
-      value: formatNairaCompact(overdueSum),
+      value: money(overdueSum),
       leftLabel: 'Invoices',
       leftVal: invoices.filter((i) => i.status === 'overdue').length,
       rightLabel: 'Status',
@@ -357,7 +368,7 @@ export function BillingModule() {
           {can('invoices.write') && tab === 'invoices' && (
             <button
               type="button"
-              onClick={() => setShowCreateInvoice(true)}
+              onClick={openCreateInvoice}
               className="px-4 sm:px-5 py-2.5 text-xs sm:text-sm font-semibold btn-burgundy rounded-full inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <Plus className="w-4 h-4" />
@@ -426,7 +437,7 @@ export function BillingModule() {
                         />
                       </td>
                       <td className="py-4 px-6 text-right font-semibold tabular-nums whitespace-nowrap">
-                        {formatNaira(inv.totalAmount)}
+                        {moneyFull(inv.totalAmount, inv.currency)}
                       </td>
                     </tr>
                   ))
@@ -780,7 +791,7 @@ export function BillingModule() {
                           />
                         </td>
                         <td className="py-3.5 px-6 text-right font-semibold tabular-nums">
-                          {formatNaira(t.amountNgn)}
+                          {moneyFull(t.amountNgn)}
                         </td>
                       </tr>
                     ))
@@ -909,7 +920,7 @@ export function BillingModule() {
                 <ToggleSwitch
                   checked={exportOpts.showTaxInfo}
                   onChange={(v) => setExportOpts((o) => ({ ...o, showTaxInfo: v }))}
-                  label="VAT & TIN"
+                  label="Tax & Tax ID"
                 />
                 <ToggleSwitch
                   checked={exportOpts.showNotes}
@@ -945,7 +956,7 @@ export function BillingModule() {
                     <p className="text-xs opacity-80 truncate">{workspace.address}</p>
                     <p className="text-xs opacity-75 truncate">{workspace.billingEmail}</p>
                     {exportOpts.showTaxInfo && workspace.invoiceProfile?.taxId && (
-                      <p className="text-[11px] opacity-75">TIN: {workspace.invoiceProfile.taxId}</p>
+                      <p className="text-[11px] opacity-75">Tax ID: {workspace.invoiceProfile.taxId}</p>
                     )}
                   </div>
                 </div>
@@ -981,7 +992,7 @@ export function BillingModule() {
                     <div className="flex justify-between pt-1 border-t border-[#E8DCD0]">
                       <span className="font-semibold">Total</span>
                       <span className="font-bold tabular-nums" style={{ color: accentHex }}>
-                        {formatNaira(inspectedInvoice.totalAmount)}
+                        {formatIn(inspectedInvoice.totalAmount, inspectedInvoice.currency)}
                       </span>
                     </div>
                   </div>
@@ -1005,7 +1016,7 @@ export function BillingModule() {
                             {it.quantity}
                           </td>
                           <td className="py-2.5 px-3 text-right font-semibold tabular-nums">
-                            {formatNaira(it.quantity * it.unitPrice)}
+                            {formatIn(it.quantity * it.unitPrice, inspectedInvoice.currency)}
                           </td>
                         </tr>
                       ))}
@@ -1033,14 +1044,15 @@ export function BillingModule() {
                   <div className="space-y-1.5">
                     {exportOpts.showTaxInfo && (
                       <div className="flex justify-between text-[#6A535C]">
-                        <span>VAT ({inspectedInvoice.taxRate}%)</span>
+                        <span>Tax ({inspectedInvoice.taxRate}%)</span>
                         <span className="tabular-nums">
-                          {formatNaira(
+                          {formatIn(
                             Math.round(
                               (inspectedInvoice.items.reduce((s, i) => s + i.quantity * i.unitPrice, 0) *
                                 inspectedInvoice.taxRate) /
                                 100
-                            )
+                            ),
+                            inspectedInvoice.currency
                           )}
                         </span>
                       </div>
@@ -1048,7 +1060,7 @@ export function BillingModule() {
                     {inspectedInvoice.discountAmount > 0 && (
                       <div className="flex justify-between text-[#6A535C]">
                         <span>Discount</span>
-                        <span className="tabular-nums">-{formatNaira(inspectedInvoice.discountAmount)}</span>
+                        <span className="tabular-nums">-{formatIn(inspectedInvoice.discountAmount, inspectedInvoice.currency)}</span>
                       </div>
                     )}
                     <div
@@ -1056,8 +1068,13 @@ export function BillingModule() {
                       style={{ backgroundColor: accentHex }}
                     >
                       <span>Total Due</span>
-                      <span className="tabular-nums">{formatNaira(inspectedInvoice.totalAmount)}</span>
+                      <span className="tabular-nums">{formatIn(inspectedInvoice.totalAmount, inspectedInvoice.currency)}</span>
                     </div>
+                    {(inspectedInvoice.currency || 'NGN') !== displayCurrency && (
+                      <p className="text-[11px] text-right text-[#6A535C]">
+                        ≈ {moneyFull(inspectedInvoice.totalAmount, inspectedInvoice.currency)} in {displayCurrency}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -1092,8 +1109,8 @@ export function BillingModule() {
         footer={
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-[11px] text-[#70555E] dark:text-[#C2A4AE]">Total (NGN)</p>
-              <p className="text-base font-bold tabular-nums">{formatNaira(draftTotal)}</p>
+              <p className="text-[11px] text-[#70555E] dark:text-[#C2A4AE]">Total ({draftCurrency})</p>
+              <p className="text-base font-bold tabular-nums">{formatIn(draftTotal, draftCurrency)}</p>
             </div>
             <div className="flex items-center gap-2">
               <button
@@ -1140,6 +1157,26 @@ export function BillingModule() {
                 className="w-full px-3.5 py-2.5 text-sm input-surface rounded-xl tabular-nums"
               />
             </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="invoice-currency" className="block text-xs font-semibold mb-1.5">
+                Invoice currency
+              </label>
+              <select
+                id="invoice-currency"
+                value={draftCurrency}
+                onChange={(e) => setInvForm({ ...invForm, currency: e.target.value })}
+                className="w-full px-3.5 py-2.5 text-sm input-surface rounded-xl"
+              >
+                {(supportedCurrencies.includes(draftCurrency) ? supportedCurrencies : [draftCurrency, ...supportedCurrencies]).map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-[11px] text-[#70555E] dark:text-[#C2A4AE]">
+                Your client sees and pays this invoice in {draftCurrency}.
+              </p>
+            </div>
           </div>
 
           {/* Multi-line items */}
@@ -1149,7 +1186,7 @@ export function BillingModule() {
               <button
                 type="button"
                 onClick={() =>
-                  setLineItems((prev) => [...prev, { description: '', quantity: 1, unitPrice: 150000 }])
+                  setLineItems((prev) => [...prev, { description: '', quantity: 1, unitPrice: 0 }])
                 }
                 className="text-xs font-semibold text-[#6F1634] dark:text-[#E6C5A3] inline-flex items-center gap-1 hover:underline"
               >
@@ -1199,7 +1236,7 @@ export function BillingModule() {
                   <input
                     type="number"
                     min={0}
-                    value={it.unitPrice}
+                    value={it.unitPrice || ''}
                     onChange={(e) =>
                       setLineItems((prev) =>
                         prev.map((row, i) =>
@@ -1207,7 +1244,7 @@ export function BillingModule() {
                         )
                       )
                     }
-                    placeholder="Unit Price (₦)"
+                    placeholder={`Unit price (${draftCurrency})`}
                     className="px-3 py-2 text-sm rounded-xl input-surface tabular-nums"
                   />
                 </div>
@@ -1217,24 +1254,20 @@ export function BillingModule() {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold mb-1.5">VAT (%)</label>
-              <div className="flex gap-2">
-                {[0, 7.5].map((r) => (
-                  <button
-                    key={r}
-                    type="button"
-                    onClick={() => setInvForm({ ...invForm, taxRate: r })}
-                    className={`flex-1 py-2 text-xs font-semibold rounded-xl border ${
-                      invForm.taxRate === r ? 'section-sage text-[#15803D]' : 'input-surface'
-                    }`}
-                  >
-                    {r === 0 ? '0%' : '7.5% VAT'}
-                  </button>
-                ))}
-              </div>
+              <label htmlFor="invoice-tax" className="block text-xs font-semibold mb-1.5">Tax / VAT (%)</label>
+              <input
+                id="invoice-tax"
+                type="number"
+                min={0}
+                max={100}
+                step="0.01"
+                value={invForm.taxRate}
+                onChange={(e) => setInvForm({ ...invForm, taxRate: Math.min(100, Math.max(0, Number(e.target.value))) })}
+                className="w-full px-3.5 py-2 text-sm input-surface rounded-xl tabular-nums"
+              />
             </div>
             <div>
-              <label className="block text-xs font-semibold mb-1.5">Discount (₦)</label>
+              <label className="block text-xs font-semibold mb-1.5">Discount ({draftCurrency})</label>
               <input
                 type="number"
                 min={0}

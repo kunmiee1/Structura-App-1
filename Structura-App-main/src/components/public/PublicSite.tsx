@@ -40,7 +40,6 @@ import authAvatarC from '../../assets/images/avatar_client_exec_1795368212225.jp
 import studioWorkspaceImg from '../../assets/images/hero_structura_studio_1795368212230.jpg';
 import { useAuth } from '../../context/AuthContext';
 import { ApiError, apiRequest } from '../../lib/api';
-import { formatNaira, formatNairaCompact } from '../../lib/format';
 import { ChargedInNairaNote, CurrencySwitcher, useCurrency } from '../../context/CurrencyContext';
 import { SupportWidget } from './SupportWidget';
 import type { PublicRoute } from '../../lib/routes';
@@ -82,7 +81,7 @@ const TICKER_ITEMS = [
   'Executive Dashboards',
   'Shared Calendar & Scheduling',
   'AI Reports & Insights',
-  'Naira Invoicing (₦)',
+  'Multi-Currency Invoicing',
   'Client Portal Access',
 ];
 
@@ -183,8 +182,8 @@ const COMMAND_STRENGTHS = [
     accent: '#D6B08A',
   },
   {
-    title: 'Executive Naira Billing',
-    desc: 'Issue professional NGN invoices, track settled retainers, and keep client accounts reconciled in one system.',
+    title: 'Invoicing in Any Currency',
+    desc: 'Issue professional invoices in your client’s currency, track settled retainers, and keep client accounts reconciled in one system.',
     icon: Receipt,
     accent: '#4B0C23',
   },
@@ -212,7 +211,7 @@ const AI_BARS = [
   {
     value: '5 Seats',
     label: 'Included in every plan',
-    note: 'Built for Nigerian teams from day one',
+    note: 'Built for teams everywhere, from day one',
     height: '92%',
   },
 ];
@@ -382,7 +381,7 @@ export function PublicSite({
     useAuth();
   const [plans, setPlans] = useState<PricingPlan[]>([]);
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
-  const { formatPrice } = useCurrency();
+  const { formatPrice, formatMoney } = useCurrency();
   const [showcaseMode, setShowcaseMode] = useState<'overview' | 'tasks' | 'billing'>('overview');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -881,7 +880,7 @@ export function PublicSite({
                         required
                         value={loginEmail}
                         onChange={(e) => setLoginEmail(e.target.value)}
-                        placeholder="you@company.ng"
+                        placeholder="you@company.com"
                         className="w-full px-4 py-2.5 rounded-xl text-sm input-surface"
                       />
                     </div>
@@ -939,7 +938,7 @@ export function PublicSite({
                         [
                           ['admin', 'Company Admin', 'Zuri & Co Advisory'],
                           ['member', 'Team Member', 'Operations Delivery'],
-                          ['client', 'Client Portal', 'PayFlow Nigeria'],
+                          ['client', 'Client Portal', 'PayFlow Ltd'],
                           ['superadmin', 'SuperAdmin', 'Platform Console'],
                         ] as const
                       ).map(([roleKey, title, hint]) => (
@@ -1115,7 +1114,7 @@ export function PublicSite({
                         required
                         value={signupForm.email}
                         onChange={(e) => setSignupForm({ ...signupForm, email: e.target.value })}
-                        placeholder="chinedu@ekocapital.ng"
+                        placeholder="alex@company.com"
                         className="w-full px-4 py-2.5 rounded-xl text-sm input-surface"
                       />
                     </div>
@@ -1253,7 +1252,7 @@ export function PublicSite({
                         required
                         value={forgotEmail}
                         onChange={(e) => setForgotEmail(e.target.value)}
-                        placeholder="you@company.ng"
+                        placeholder="you@company.com"
                         className="w-full px-4 py-2.5 rounded-xl text-sm input-surface"
                       />
                     </div>
@@ -1315,7 +1314,7 @@ export function PublicSite({
                 Welcome to StructuraHQ
               </h2>
               <p className="mt-3 max-w-md text-sm text-white/65 leading-relaxed">
-                Tasks, clients, invoices, attendance and your team, organised in one calm workspace built for Nigerian businesses.
+                Tasks, clients, invoices, attendance and your team, organised in one calm workspace built for businesses anywhere in the world.
               </p>
               <p className="mt-4 text-sm text-white/85">Your whole operation, one sign-in away.</p>
 
@@ -1327,7 +1326,7 @@ export function PublicSite({
                   </p>
                   <div className="mt-4 flex items-end justify-between gap-6">
                     <p className="text-sm text-white/70 leading-relaxed max-w-[240px]">
-                      Invite your team, set their access and get paid in Naira with Nomba.
+                      Invite your team, set their access and get paid online — prices shown in your own currency.
                     </p>
                     <div className="flex items-center -space-x-2.5 shrink-0">
                       {[authAvatarA, authAvatarB, authAvatarC].map((src, i) => (
@@ -1499,7 +1498,7 @@ export function PublicSite({
             <section className="relative min-h-[680px] lg:min-h-[92vh] flex items-center text-white overflow-hidden">
               <img
                 src={heroWorkspaceImg}
-                alt="StructuraHQ executive workspace overlooking the Lagos skyline at golden twilight"
+                alt="StructuraHQ executive workspace overlooking a city skyline at golden twilight"
                 referrerPolicy="no-referrer"
                 className="gti-hero-img absolute inset-0 w-full h-full object-cover"
               />
@@ -1556,7 +1555,7 @@ export function PublicSite({
                       </span>
                       <span className="inline-flex items-center gap-2">
                         <Check className="w-4 h-4 text-[#D6B08A]" />
-                        <span>Built for Nigerian teams (₦)</span>
+                        <span>Built for teams worldwide</span>
                       </span>
                       <span className="inline-flex items-center gap-2">
                         <Check className="w-4 h-4 text-[#D6B08A]" />
@@ -1856,7 +1855,7 @@ export function PublicSite({
                         Live Workspace Snapshot
                       </p>
                       <p className="mt-1 font-display text-2xl sm:text-3xl font-bold text-[#2A0815] dark:text-[#F9EFF2] tabular-nums">
-                        {formatNairaCompact(9550000)}
+                        {formatMoney(9550000, 'NGN', { compact: true })}
                       </p>
                       <p className="mt-1 text-xs sm:text-sm text-[#664954] dark:text-[#C9A9B4]">
                         Monthly retainer billings tracked with 85% collection clarity across 18 active clients.
@@ -1905,7 +1904,7 @@ export function PublicSite({
                         Interactive Workspace Preview
                       </p>
                       <h3 className="mt-0.5 font-display text-lg font-bold text-[#2A0815] dark:text-[#F9EFF2]">
-                        Zuri &amp; Co Advisory · Lagos Workspace
+                        Zuri &amp; Co Advisory · Team Workspace
                       </h3>
                     </div>
                     <SegmentedTabs
@@ -1914,7 +1913,7 @@ export function PublicSite({
                       items={[
                         { value: 'overview', label: 'Overview', tone: 'rose' },
                         { value: 'tasks', label: 'Tasks & Calendar', tone: 'lavender' },
-                        { value: 'billing', label: 'Naira Invoices', tone: 'sage' },
+                        { value: 'billing', label: 'Invoices', tone: 'sage' },
                       ]}
                     />
                   </div>
@@ -1923,7 +1922,7 @@ export function PublicSite({
                     <div className="mt-5 space-y-5">
                       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                         {[
-                          { label: 'Monthly Revenue', val: formatNairaCompact(9550000), sub: '₦7.15M settled', accent: '#A5264F' },
+                          { label: 'Monthly Revenue', val: formatMoney(9550000, 'NGN', { compact: true }), sub: `${formatMoney(7150000, 'NGN', { compact: true })} settled`, accent: '#A5264F' },
                           { label: 'Active Clients', val: '18', sub: '3 onboarding', accent: '#6F1634' },
                           { label: 'Open Projects', val: '12', sub: '8 on schedule', accent: '#D6B08A' },
                           { label: 'Pending Tasks', val: '34', sub: '6 due today', accent: '#4B0C23' },
@@ -1956,7 +1955,7 @@ export function PublicSite({
                           </div>
                           <div className="divide-y divide-[#EFE3E7] dark:divide-[#341120] border-t border-[#EFE3E7] dark:border-[#341120]">
                             {[
-                              { title: 'Finalize PayFlow CBN KYC Rules', client: 'PayFlow Nigeria Ltd', status: 'In Review' },
+                              { title: 'Finalize PayFlow KYC Rules', client: 'PayFlow Ltd', status: 'In Review' },
                               { title: 'Review Kora Customs Portal SOP', client: 'Kora Freight & Maritime', status: 'In Progress' },
                               { title: 'Publish Eko Care Readiness Audit', client: 'Eko Care Diagnostics', status: 'Ready' },
                             ].map((row) => (
@@ -1983,15 +1982,15 @@ export function PublicSite({
                         <div>
                           <div className="flex items-center justify-between mb-3">
                             <h4 className="font-display text-sm font-bold text-[#2A0815] dark:text-[#F9EFF2]">
-                              Upcoming Schedule (WAT)
+                              Upcoming Schedule
                             </h4>
-                            <span className="text-xs text-[#664954] dark:text-[#C9A9B4]">Victoria Island</span>
+                            <span className="text-xs text-[#664954] dark:text-[#C9A9B4]">Today</span>
                           </div>
                           <div className="divide-y divide-[#EFE3E7] dark:divide-[#341120] border-t border-[#EFE3E7] dark:border-[#341120]">
                             {[
-                              { time: '10:00 WAT', title: 'PayFlow Steering Review', place: 'Boardroom A' },
-                              { time: '14:00 WAT', title: 'Kora Customs Milestone Sync', place: 'Google Meet' },
-                              { time: '16:30 WAT', title: 'Weekly Naira Cashflow Brief', place: 'Finance Desk' },
+                              { time: '10:00', title: 'PayFlow Steering Review', place: 'Boardroom A' },
+                              { time: '14:00', title: 'Kora Customs Milestone Sync', place: 'Google Meet' },
+                              { time: '16:30', title: 'Weekly Cashflow Brief', place: 'Finance Desk' },
                             ].map((ev) => (
                               <div key={ev.title} className="py-3 flex items-center justify-between gap-3">
                                 <div className="min-w-0">
@@ -2029,7 +2028,7 @@ export function PublicSite({
                         {
                           tag: 'Recurring · Every 7 Days',
                           title: 'Executive Retainer Health Brief',
-                          desc: 'Compile weekly deal velocity, overdue items, and NGN billing status.',
+                          desc: 'Compile weekly deal velocity, overdue items, and billing status.',
                           meta: 'Automated workflow',
                         },
                       ].map((t) => (
@@ -2057,9 +2056,9 @@ export function PublicSite({
                   {showcaseMode === 'billing' && (
                     <div className="mt-5 space-y-4">
                       {[
-                        { label: 'Fully Paid Invoices', count: 2, amt: formatNaira(7150000), pct: '76%', bar: 'bg-gradient-to-r from-[#4B0C23] to-[#A5264F]' },
-                        { label: 'Sent / Pending', count: 1, amt: formatNaira(1450000), pct: '38%', bar: 'bg-[#D6B08A]' },
-                        { label: 'Overdue Follow-Up', count: 1, amt: formatNaira(950000), pct: '22%', bar: 'bg-[#A5264F]' },
+                        { label: 'Fully Paid Invoices', count: 2, amt: formatPrice(7150000), pct: '76%', bar: 'bg-gradient-to-r from-[#4B0C23] to-[#A5264F]' },
+                        { label: 'Sent / Pending', count: 1, amt: formatPrice(1450000), pct: '38%', bar: 'bg-[#D6B08A]' },
+                        { label: 'Overdue Follow-Up', count: 1, amt: formatPrice(950000), pct: '22%', bar: 'bg-[#A5264F]' },
                       ].map((row) => (
                         <div key={row.label} className="space-y-1.5">
                           <div className="flex justify-between text-sm">
@@ -2157,7 +2156,7 @@ export function PublicSite({
                   </h2>
 
                   <blockquote className="mt-6 pl-5 border-l-4 border-[#A5264F] dark:border-[#D6B08A] text-base sm:text-lg font-medium text-[#2A0815] dark:text-[#F5DCE4] leading-relaxed">
-                    “StructuraHQ replaced four disconnected tools for our Victoria Island advisory firm — projects, client onboarding, and Naira retainers now move in lockstep.”
+                    “StructuraHQ replaced four disconnected tools for our advisory firm — projects, client onboarding, and retainers now move in lockstep.”
                   </blockquote>
                   <p className="mt-3 text-xs sm:text-sm font-semibold text-[#664954] dark:text-[#C9A9B4]">
                     Amaka Okonkwo · Managing Partner, Zuri &amp; Co Advisory
@@ -2189,14 +2188,14 @@ export function PublicSite({
                   <div className="rounded-2xl overflow-hidden shadow-2xl border border-[#E4D6DA] dark:border-[#43182A]">
                     <img
                       src={teamCollabImg}
-                      alt="Nigerian operations team collaborating together with StructuraHQ"
+                      alt="Operations team collaborating together with StructuraHQ"
                       referrerPolicy="no-referrer"
                       className="w-full aspect-[4/4.3] object-cover"
                     />
                   </div>
                   <figcaption className="flex items-center justify-between text-xs text-[#664954] dark:text-[#C9A9B4] px-1">
                     <span>Shared workspaces for founders, agencies &amp; service teams</span>
-                    <span className="font-semibold text-[#A5264F] dark:text-[#D6B08A]">Lagos · Abuja · Remote</span>
+                    <span className="font-semibold text-[#A5264F] dark:text-[#D6B08A]">Office · Hybrid · Remote</span>
                   </figcaption>
                 </figure>
               </div>
@@ -2215,7 +2214,7 @@ export function PublicSite({
                   Connect the tools you already use
                 </h2>
                 <p className="mt-2.5 text-sm sm:text-base text-[#664954] dark:text-[#C9A9B4] max-w-2xl mx-auto">
-                  Keep your communication, cloud documents, calendars, and Nigerian payment channels flowing directly into one workspace.
+                  Keep your communication, cloud documents, calendars, and online payments flowing directly into one workspace.
                 </p>
               </div>
 
@@ -2250,7 +2249,7 @@ export function PublicSite({
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#A5264F] dark:text-[#D6B08A]">
-                    Pricing in Nigerian Naira (₦)
+                    Prices shown in your local currency
                   </p>
                   <h2
                     className="mt-2 font-display font-semibold tracking-[-0.03em] leading-[1.1] text-[#2A0815] dark:text-[#F9EFF2]"
@@ -2259,7 +2258,7 @@ export function PublicSite({
                     Simple plans built to scale with your team
                   </h2>
                   <p className="mt-2.5 text-sm sm:text-base text-[#664954] dark:text-[#C9A9B4]">
-                    Every subscription includes up to 5 users with full Naira billing support.
+                    Every subscription includes up to 5 users. Change the currency any time.
                   </p>
                 </div>
 
@@ -2364,7 +2363,7 @@ export function PublicSite({
                     Your business deserves better organisation.
                   </h2>
                   <p className="mt-4 text-sm sm:text-base text-white/82 leading-relaxed">
-                    Create your StructuraHQ workspace in minutes and bring your projects, people, documents, and Naira billing together.
+                    Create your StructuraHQ workspace in minutes and bring your projects, people, documents, and billing together — wherever you are.
                   </p>
                   <div className="mt-7 flex flex-wrap items-center gap-3.5">
                     <button
@@ -2405,7 +2404,7 @@ export function PublicSite({
                 One workspace. Every part of your business.
               </h1>
               <p className="mt-4 text-sm sm:text-base text-[#664954] dark:text-[#C9A9B4] leading-relaxed">
-                Explore every operational module included in StructuraHQ — from client projects and recurring workflows to Naira billing and AI-assisted executive reporting.
+                Explore every operational module included in StructuraHQ — from client projects and recurring workflows to multi-currency billing and AI-assisted executive reporting.
               </p>
             </div>
 
@@ -2468,7 +2467,7 @@ export function PublicSite({
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
               <div className="max-w-2xl">
                 <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#A5264F] dark:text-[#D6B08A]">
-                  Transparent NGN Subscriptions
+                  Transparent Subscriptions
                 </p>
                 <h1
                   className="mt-2 font-display font-bold tracking-[-0.035em] leading-[1.06] text-[#2A0815] dark:text-[#F9EFF2]"
@@ -2477,7 +2476,7 @@ export function PublicSite({
                   Choose the right plan for your business
                 </h1>
                 <p className="mt-3 text-sm sm:text-base text-[#664954] dark:text-[#C9A9B4]">
-                  Each subscription includes up to five users, Naira invoicing, and role-based workspaces.
+                  Each subscription includes up to five users, invoicing in any currency, and role-based workspaces.
                 </p>
               </div>
 
@@ -2513,7 +2512,7 @@ export function PublicSite({
                   className="mt-2 font-display font-bold tracking-[-0.035em] leading-[1.06] text-[#2A0815] dark:text-[#F9EFF2]"
                   style={{ fontSize: 'clamp(2rem, 3.8vw, 3.25rem)', textWrap: 'balance' }}
                 >
-                  Book a guided walkthrough with our Lagos team
+                  Book a guided walkthrough with our team
                 </h1>
                 <p className="mt-4 text-sm sm:text-base text-[#664954] dark:text-[#C9A9B4] leading-relaxed">
                   Tell us about your team size, client volume, and current workflow tools. We will help configure your StructuraHQ workspace for a smooth rollout.
@@ -2523,9 +2522,9 @@ export function PublicSite({
                   <div className="flex items-start gap-3">
                     <MapPin className="w-4 h-4 text-[#A5264F] dark:text-[#D6B08A] mt-0.5 shrink-0" />
                     <div>
-                      <p className="font-semibold text-[#2A0815] dark:text-[#F9EFF2]">Lagos Headquarters</p>
+                      <p className="font-semibold text-[#2A0815] dark:text-[#F9EFF2]">Worldwide</p>
                       <p className="text-[#664954] dark:text-[#C9A9B4]">
-                        14 Adeola Odeku Street, Victoria Island, Lagos, Nigeria
+                        We work online with businesses in every region.
                       </p>
                     </div>
                   </div>
@@ -2611,7 +2610,7 @@ export function PublicSite({
                       required
                       value={contactForm.company}
                       onChange={(e) => setContactForm({ ...contactForm, company: e.target.value })}
-                      placeholder="Vanguard Logistics Nigeria"
+                      placeholder="Vanguard Logistics Ltd"
                       className="w-full px-4 py-2.5 rounded-xl text-sm input-surface"
                     />
                   </div>

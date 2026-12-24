@@ -103,3 +103,13 @@ export async function getRates(): Promise<{ rates: Record<string, number>; updat
   if (cache) return { rates: cache.rates, updatedAt: cache.updatedAt, live: true };
   return { rates: { NGN: 1 }, updatedAt: null, live: false };
 }
+
+/** Convert an amount in `currency` to NGN with the cached rates. Null when the rate is unknown. */
+export async function toBaseAmount(amount: number, currency: string | undefined): Promise<number | null> {
+  const code = (currency || 'NGN').toUpperCase();
+  const n = Number.isFinite(amount) ? amount : 0;
+  if (code === BASE_CURRENCY) return n;
+  const { rates } = await getRates();
+  const r = rates[code];
+  return r ? n / r : null;
+}

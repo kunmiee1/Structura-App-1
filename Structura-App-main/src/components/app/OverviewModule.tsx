@@ -27,7 +27,7 @@ import avatarClient from '../../assets/images/avatar_client_exec_1795368212225.j
 import avatarTeam from '../../assets/images/avatar_team_member_1795368211947.jpg';
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest } from '../../lib/api';
-import { formatNairaCompact } from '../../lib/format';
+import { useCurrency } from '../../context/CurrencyContext';
 import type {
   CalendarEvent,
   ChatMessage,
@@ -112,6 +112,9 @@ export function OverviewModule({
   onNavigateTab: (tab: string) => void;
   onPerformTaskWithAi?: (task?: TaskItem | null) => void;
 }) {
+  const { formatMoney, formatIn, convert, currency: displayCurrency } = useCurrency();
+  const money = (n: number, from = 'NGN') => formatMoney(n, from, { compact: true });
+  const moneyFull = (n: number, from = 'NGN') => formatMoney(n, from);
   const { session, demoLogin } = useAuth();
   const wsId = session?.activeWorkspace.id;
 
@@ -362,7 +365,7 @@ export function OverviewModule({
       color: '#8B8592',
       items: invoices.filter((i) => i.status === 'draft'),
     },
-  ].map((row) => ({ ...row, total: row.items.reduce((s, i) => s + (i.totalAmount || 0), 0) }));
+  ].map((row) => ({ ...row, total: row.items.reduce((s, i) => s + convert(i.totalAmount || 0, i.currency, 'NGN'), 0) }));
   const invoiceMax = Math.max(1, ...invoiceRows.map((r) => r.total));
 
   const upcomingEvents = [...events].sort((a, b) => a.startAt.localeCompare(b.startAt)).slice(0, 3);
@@ -406,7 +409,7 @@ export function OverviewModule({
     },
     {
       label: 'Collected',
-      value: formatNairaCompact(overview.paidRevenue),
+      value: money(overview.paidRevenue),
       note: `${invoiceRows[2].items.length} invoice${invoiceRows[2].items.length === 1 ? '' : 's'} paid`,
       noteTone: 'text-[#1D7A4E] dark:text-[#7CE0AD]',
       icon: Receipt,
@@ -415,7 +418,7 @@ export function OverviewModule({
     },
     {
       label: 'Outstanding',
-      value: formatNairaCompact(overview.outstandingRevenue),
+      value: money(overview.outstandingRevenue),
       note: `${overview.totalClients} clients · ${overview.onboardingClients} onboarding`,
       noteTone: 'text-[#B86117] dark:text-[#F5B97C]',
       icon: AlertCircle,
@@ -606,7 +609,7 @@ export function OverviewModule({
                       <div className="flex items-center justify-between text-xs">
                         <span className={muted}>{row.label}</span>
                         <span className="font-semibold tabular-nums text-[#1F0A12] dark:text-[#F8EFF2]">
-                          {formatNairaCompact(row.value)}
+                          {money(row.value)}
                         </span>
                       </div>
                       <div className="mt-1.5 h-2.5 rounded-full bg-[#F1EFF3] dark:bg-[#2C121C] overflow-hidden">
@@ -690,7 +693,7 @@ export function OverviewModule({
                     <span className="font-medium text-[#1F0A12] dark:text-[#F8EFF2]">{row.label}</span>
                     <span className={`text-xs tabular-nums ${muted}`}>
                       {row.items.length} <span className="mx-1.5 opacity-40">|</span>
-                      <span className="font-semibold text-[#1F0A12] dark:text-[#F8EFF2]">{formatNairaCompact(row.total)}</span>
+                      <span className="font-semibold text-[#1F0A12] dark:text-[#F8EFF2]">{money(row.total)}</span>
                     </span>
                   </div>
                   <div className="mt-1.5 h-4 rounded-full bg-[#F1EFF3] dark:bg-[#2C121C] overflow-hidden">

@@ -425,7 +425,7 @@ export function SuperAdminEmailCenter() {
                       {h.failedCount ? <span className="text-[#B42318]"> · {h.failedCount} failed</span> : null}
                     </td>
                     <td className="py-2.5 text-xs text-[#70555E] dark:text-[#C2A4AE]">
-                      {new Date(h.createdAt).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' })}
+                      {new Date(h.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
                     </td>
                   </tr>
                 ))}

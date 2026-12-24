@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest, downloadAuthenticatedCsv } from '../../lib/api';
-import { formatNaira, formatNairaCompact } from '../../lib/format';
+import { useCurrency } from '../../context/CurrencyContext';
 
 interface AnalyticsData {
   overview: {
@@ -30,6 +30,9 @@ interface AnalyticsData {
 }
 
 export function AnalyticsReportsModule() {
+  const { formatMoney, formatIn, convert, currency: displayCurrency } = useCurrency();
+  const money = (n: number, from = 'NGN') => formatMoney(n, from, { compact: true });
+  const moneyFull = (n: number, from = 'NGN') => formatMoney(n, from);
   const { session } = useAuth();
   const wsId = session?.activeWorkspace.id;
   const [data, setData] = useState<AnalyticsData | null>(null);
@@ -104,7 +107,7 @@ export function AnalyticsReportsModule() {
             Financial &amp; Operations Analytics
           </h1>
           <p className="text-sm text-[#70555E] dark:text-[#C6A8B2] mt-0.5">
-            Track Naira cashflow, project delivery velocity, and team output with precision.
+            Track cashflow, project delivery velocity, and team output with precision.
           </p>
         </div>
 
@@ -154,7 +157,7 @@ export function AnalyticsReportsModule() {
                 <span>Live Update</span>
               </div>
               <div className="my-3">
-                <p className="text-[11px] text-white/65">Nov 2026 · NGN Ledger</p>
+                <p className="text-[11px] text-white/65">Nov 2026 · {displayCurrency} view</p>
                 <p className="text-base font-semibold leading-snug mt-1">
                   Collection rate reached{' '}
                   <span className="text-[#E6C5A3] font-bold">{collectionPct}%</span> this cycle
@@ -162,21 +165,21 @@ export function AnalyticsReportsModule() {
               </div>
               <div className="inline-flex items-center gap-1 text-xs font-medium text-white/80">
                 <TrendingUp className="w-3.5 h-3.5 text-[#D6B08A]" />
-                <span>Pipeline: {formatNairaCompact(data.overview.pipelineValue)}</span>
+                <span>Pipeline: {money(data.overview.pipelineValue)}</span>
               </div>
             </div>
 
             <div className="bento-card p-5 flex flex-col justify-between min-h-[154px]">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium text-[#70555E] dark:text-[#C6A8B2]">
-                  Paid Revenue (NGN)
+                  Paid Revenue ({displayCurrency})
                 </span>
                 <span className="w-7 h-7 rounded-xl bg-[#FAF1E4] dark:bg-[#342316] text-[#8C5E30] dark:text-[#EED0AE] flex items-center justify-center">
                   <ArrowUpRight className="w-4 h-4" />
                 </span>
               </div>
               <p className="text-2xl sm:text-[26px] font-semibold text-[#2E0B18] dark:text-[#F8EFF2] tabular-nums tracking-tight my-2 truncate">
-                {formatNaira(data.overview.paidRevenue)}
+                {moneyFull(data.overview.paidRevenue)}
               </p>
               <div className="inline-flex items-center gap-1.5 text-xs">
                 <span className="font-semibold text-[#8C5E30] dark:text-[#D6B08A]">+35%</span>
@@ -194,7 +197,7 @@ export function AnalyticsReportsModule() {
                 </span>
               </div>
               <p className="text-2xl sm:text-[26px] font-semibold text-[#2E0B18] dark:text-[#F8EFF2] tabular-nums tracking-tight my-2 truncate">
-                {formatNaira(data.overview.outstandingRevenue)}
+                {moneyFull(data.overview.outstandingRevenue)}
               </p>
               <div className="inline-flex items-center gap-1.5 text-xs">
                 <span className="font-semibold text-[#8F2246] dark:text-[#F4B8CA]">
@@ -212,11 +215,11 @@ export function AnalyticsReportsModule() {
             <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
               <div>
                 <h2 className="text-base font-semibold text-[#2E0B18] dark:text-[#F8EFF2]">
-                  Revenue Cashflow (NGN)
+                  Revenue Cashflow ({displayCurrency})
                 </h2>
                 <div className="flex items-baseline gap-2.5 mt-1">
                   <span className="text-2xl font-semibold text-[#2E0B18] dark:text-[#F8EFF2] tabular-nums">
-                    {formatNairaCompact(data.overview.paidRevenue + data.overview.outstandingRevenue)}
+                    {money(data.overview.paidRevenue + data.overview.outstandingRevenue)}
                   </span>
                   <span className="text-xs font-semibold text-[#8F2246] dark:text-[#D6B08A]">
                     ↗ +{collectionPct}% collected
@@ -390,7 +393,7 @@ export function AnalyticsReportsModule() {
                   Total Billed
                 </span>
                 <span className="text-xl font-semibold text-[#2E0B18] dark:text-[#F8EFF2] tabular-nums mt-0.5">
-                  {formatNairaCompact(data.overview.paidRevenue + data.overview.outstandingRevenue)}
+                  {money(data.overview.paidRevenue + data.overview.outstandingRevenue)}
                 </span>
               </div>
 
@@ -406,7 +409,7 @@ export function AnalyticsReportsModule() {
             </div>
 
             <p className="text-xs text-[#70555E] dark:text-[#C6A8B2] max-w-[230px]">
-              {data.overview.activeClients} of {data.overview.totalClients} active retainers contributing to current NGN collections.
+              {data.overview.activeClients} of {data.overview.totalClients} active retainers contributing to current collections.
             </p>
 
             <div className="w-full grid grid-cols-3 gap-2 mt-5 pt-4 border-t border-[#EFEFF3] dark:border-[#3A1826] text-[11px]">
@@ -460,7 +463,7 @@ export function AnalyticsReportsModule() {
                 <span>Export Executive Ledger</span>
               </p>
               <p className="text-xs text-[#6E4F45] dark:text-[#C9B0A4] mt-1">
-                Download audit-ready Naira invoice and project tables in CSV format.
+                Download audit-ready invoice and project tables in CSV format.
               </p>
             </div>
             <button
@@ -468,7 +471,7 @@ export function AnalyticsReportsModule() {
               onClick={() => void downloadCsv('invoices')}
               className="w-full py-2.5 px-4 rounded-xl btn-ink text-xs font-semibold transition-colors"
             >
-              Export Naira CSV Report
+              Export CSV Report
             </button>
           </div>
         </aside>

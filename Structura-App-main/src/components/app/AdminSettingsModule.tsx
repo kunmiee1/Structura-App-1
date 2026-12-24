@@ -31,6 +31,7 @@ import {
   type BentoKpiItem,
 } from '../ui/StructuraMark';
 import { NombaCheckoutModal, type NombaCheckoutTarget } from './NombaCheckoutModal';
+import { CurrencySwitcher } from '../../context/CurrencyContext';
 
 const BRAND_SWATCHES = [
   { name: 'Burgundy', hex: '#6F1634' },
@@ -140,7 +141,7 @@ export function AdminSettingsModule() {
     fullName: session?.user.fullName || '',
     jobTitle: session?.user.jobTitle || '',
     phone: session?.user.phone || '',
-    timezone: session?.user.timezone || 'Africa/Lagos',
+    timezone: session?.user.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
   });
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -201,7 +202,7 @@ export function AdminSettingsModule() {
       fullName: session?.user.fullName || '',
       jobTitle: session?.user.jobTitle || '',
       phone: session?.user.phone || '',
-      timezone: session?.user.timezone || 'Africa/Lagos',
+      timezone: session?.user.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
     });
     void load();
   }, [wsId, session?.activeWorkspace.brandColor, session?.activeWorkspace.logoUrl]);
@@ -903,6 +904,13 @@ export function AdminSettingsModule() {
                 onChange={(e) => setProfileForm({ ...profileForm, timezone: e.target.value })}
                 className="w-full px-3.5 py-2.5 text-sm rounded-xl input-surface"
               />
+            </div>
+            <div>
+              <p className="block text-xs font-semibold mb-1.5">Display currency</p>
+              <CurrencySwitcher className="[&>span]:sr-only" />
+              <p className="mt-1 text-[11px] text-[#70555E] dark:text-[#C2A4AE]">
+                Prices and totals across your dashboard show in this currency. Saved straight away.
+              </p>
             </div>
           </div>
           <button type="submit" className="px-6 py-2.5 text-sm font-semibold btn-burgundy rounded-full">

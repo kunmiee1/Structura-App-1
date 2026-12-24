@@ -68,6 +68,7 @@ import { SuperAdminPayments } from './SuperAdminPayments';
 import { SuperAdminSupport } from './SuperAdminSupport';
 import { SupportModule } from './SupportModule';
 import { NombaPaymentReturn } from './NombaCheckoutModal';
+import { CurrencySwitcher } from '../../context/CurrencyContext';
 
 interface NavItem {
   id: string;
@@ -179,6 +180,26 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
   const [sidebarOverride, setSidebarCollapsed] = useState<boolean | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [showNotifs, setShowNotifs] = useState(false);
+
+  // New accounts start on UTC: save this device's real time zone once.
+  useEffect(() => {
+    if (!session) return;
+    const tz = session.user.timezone;
+    if (tz && tz !== 'UTC') return;
+    let local = '';
+    try {
+      local = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    } catch {
+      return;
+    }
+    if (!local || local === 'UTC') return;
+    session.user.timezone = local;
+    void apiRequest(
+      '/api/auth/profile',
+      { method: 'PATCH', body: JSON.stringify({ timezone: local }) },
+      session.activeWorkspace.id
+    ).catch(() => undefined);
+  }, [session?.user.id]);
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<
@@ -815,6 +836,8 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
                 </button>
               )}
 
+              <CurrencySwitcher compact className="hidden md:inline-flex" />
+
               <ThemeTogglePill />
 
               <button
@@ -952,7 +975,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
                     highlights={[
                       'Visual multi-stage deal pipeline',
                       'Instant lead-to-client conversion',
-                      'Expected revenue tracking in NGN',
+                      'Expected revenue tracking in your currency',
                       'Full AI & Analytics access included',
                     ]}
                   />
@@ -1393,7 +1416,7 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
               required
               value={newWsForm.name}
               onChange={(e) => setNewWsForm({ ...newWsForm, name: e.target.value })}
-              placeholder="Apex Legal Advisory Lagos"
+              placeholder="Apex Legal Advisory"
               className="w-full px-3.5 py-2.5 text-sm input-surface rounded-xl"
             />
           </div>
