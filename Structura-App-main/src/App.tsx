@@ -59,6 +59,28 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryS
   }
 }
 
+/** Same welcome screen as the HTML preloader in index.html (styles live there too). */
+function Preloader() {
+  return (
+    <div className="sx-pre" role="status" aria-live="polite">
+      <div className="sx-pre__card">
+        <div className="sx-pre__mark">
+          <span className="sx-pre__ring" />
+          <img src="/assets/aistudio/bcb9004a6_Structuralogoicon_01cfa997.png" alt="" />
+        </div>
+        <p className="sx-pre__eyebrow">Welcome to</p>
+        <h1 className="sx-pre__title">
+          Structura<span>HQ</span>
+        </h1>
+        <p className="sx-pre__sub">Getting your workspace ready…</p>
+        <div className="sx-pre__bar" aria-hidden="true">
+          <i />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function StructuraRoot() {
   const { session, loading, oauthPendingEnter, clearOAuthPendingEnter } = useAuth();
   const [mode, setMode] = useState<'public' | 'app'>(() =>
@@ -177,16 +199,7 @@ function StructuraRoot() {
   }
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-[#F1E9E0] dark:bg-[#15070C] text-[#4B0C23] dark:text-[#F9EFF2] text-base font-medium">
-        <img
-          src="/pwa-192x192.png"
-          alt="StructuraHQ"
-          className="w-14 h-14 rounded-2xl shadow-md animate-pulse"
-        />
-        <span>Initializing StructuraHQ workspace...</span>
-      </div>
-    );
+    return <Preloader />;
   }
 
   const navigatePublic = (route: PublicRoute) => {

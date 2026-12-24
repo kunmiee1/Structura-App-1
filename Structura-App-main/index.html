@@ -48,9 +48,48 @@
       href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <script src="/theme-init.js"></script>
+    <style>
+      /* Preloader: shown instantly from the HTML, then reused by the app while it signs you in. */
+      .sx-pre{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px;
+        background:radial-gradient(1200px 600px at 50% -10%,#FBEFF3 0%,rgba(251,239,243,0) 60%),radial-gradient(900px 500px at 100% 110%,#F6EEE6 0%,rgba(246,238,230,0) 55%),#FFFFFF;
+        font-family:Manrope,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#1F0A12;animation:sx-in .35s ease-out both}
+      .sx-pre__card{display:flex;flex-direction:column;align-items:center;text-align:center;width:100%;max-width:360px}
+      .sx-pre__mark{position:relative;width:76px;height:76px;border-radius:24px;background:#fff;display:flex;align-items:center;justify-content:center;
+        box-shadow:0 1px 0 rgba(255,255,255,.8) inset,0 18px 40px -18px rgba(111,22,52,.35),0 0 0 1px rgba(46,11,24,.06)}
+      .sx-pre__mark img{width:40px;height:40px;object-fit:contain}
+      .sx-pre__ring{position:absolute;inset:-7px;border-radius:30px;border:1.5px solid rgba(143,34,70,.18);animation:sx-pulse 2.2s ease-out infinite}
+      .sx-pre__eyebrow{margin-top:28px;font-size:12px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;color:#8F2246}
+      .sx-pre__title{margin-top:8px;font-size:clamp(26px,6vw,34px);line-height:1.1;font-weight:700;letter-spacing:-.02em}
+      .sx-pre__title span{color:#8F2246}
+      .sx-pre__sub{margin-top:10px;font-size:14px;line-height:1.5;color:#70555E}
+      .sx-pre__bar{margin-top:28px;width:min(220px,70vw);height:4px;border-radius:999px;background:#F1E4E8;overflow:hidden}
+      .sx-pre__bar i{display:block;width:40%;height:100%;border-radius:inherit;background:linear-gradient(90deg,#6F1634,#A5264F,#D6B08A);animation:sx-slide 1.25s ease-in-out infinite}
+      .dark .sx-pre{background:radial-gradient(1200px 600px at 50% -10%,#2A0E19 0%,rgba(42,14,25,0) 60%),#12060B;color:#F8EFF2}
+      .dark .sx-pre__mark{background:#1E0B13;box-shadow:0 18px 40px -18px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.06)}
+      .dark .sx-pre__mark img{filter:brightness(0) invert(1);opacity:.95}
+      .dark .sx-pre__ring{border-color:rgba(214,176,138,.25)}
+      .dark .sx-pre__eyebrow,.dark .sx-pre__title span{color:#D6B08A}
+      .dark .sx-pre__sub{color:#C2A4AE}
+      .dark .sx-pre__bar{background:#2E1320}
+      @keyframes sx-in{from{opacity:0}to{opacity:1}}
+      @keyframes sx-slide{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
+      @keyframes sx-pulse{0%{transform:scale(.92);opacity:.9}100%{transform:scale(1.18);opacity:0}}
+      @media (prefers-reduced-motion:reduce){.sx-pre,.sx-pre__ring,.sx-pre__bar i{animation:none}.sx-pre__bar i{width:100%}}
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="sx-pre" role="status" aria-live="polite">
+        <div class="sx-pre__card">
+          <div class="sx-pre__mark"><span class="sx-pre__ring"></span><img src="/assets/aistudio/bcb9004a6_Structuralogoicon_01cfa997.png" alt="" /></div>
+          <p class="sx-pre__eyebrow">Welcome to</p>
+          <h1 class="sx-pre__title">Structura<span>HQ</span></h1>
+          <p class="sx-pre__sub">Getting your workspace ready…</p>
+          <div class="sx-pre__bar" aria-hidden="true"><i></i></div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
