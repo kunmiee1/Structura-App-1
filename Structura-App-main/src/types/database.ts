@@ -167,6 +167,8 @@ export interface Project {
   status: ProjectStatus;
   priority: 'low' | 'medium' | 'high' | 'urgent';
   progress: number;
+  /** Optional first day when the deadline spans several days (YYYY-MM-DD). */
+  startDate?: string;
   deadline: string;
   assigneeIds: string[];
   isArchived: boolean;
@@ -195,6 +197,8 @@ export interface TaskItem {
   status: TaskStatus;
   priority: PriorityLevel;
   assigneeId?: string;
+  /** Optional first day when the task spans several days (YYYY-MM-DD). */
+  startDate?: string;
   dueDate: string;
   clientVisible: boolean;
   comments: TaskComment[];
@@ -242,17 +246,27 @@ export interface WorkspaceFile {
   category: string;
   clientVisible: boolean;
   uploadedByName: string;
+  uploadedById?: string;
   previewText?: string;
+  /** Where the real bytes live in storage. Missing on older records that only kept a name. */
+  storagePath?: string;
+  uploadStatus?: 'pending' | 'ready';
+  /** Set when the file was sent inside a chat; access follows the chat. */
+  conversationId?: string;
   createdAt: string;
 }
 
 export interface Conversation {
   id: string;
   workspaceId: string;
-  channelType: 'internal' | 'client' | 'project';
+  channelType: 'internal' | 'client' | 'project' | 'direct';
   title: string;
   clientId?: string;
   projectId?: string;
+  /** Direct (private) chats: the only people who can see it. */
+  memberIds?: string[];
+  createdBy?: string;
+  createdAt?: string;
 }
 
 export interface ChatMessage {
@@ -263,6 +277,8 @@ export interface ChatMessage {
   senderName: string;
   body: string;
   attachmentName?: string;
+  /** A workspace file attached to the message. */
+  attachmentFileId?: string;
   readBy: string[];
   createdAt: string;
 }

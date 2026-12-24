@@ -861,7 +861,23 @@ export function AppShell({ onExitToPublic }: { onExitToPublic: () => void }) {
                           <button
                             key={n.id}
                             type="button"
-                            onClick={() => void markNotificationRead(n.id)}
+                            onClick={() => {
+                              void markNotificationRead(n.id);
+                              if (shellMode !== 'workspace') return;
+                              const cat = n.category || '';
+                              let tab = '';
+                              if (cat.startsWith('chat:')) {
+                                sessionStorage.setItem('structura_open_chat', cat.slice(5));
+                                window.dispatchEvent(new Event('structura:open-chat'));
+                                tab = 'chat';
+                              } else if (cat === 'task') tab = 'tasks';
+                              else if (cat === 'project') tab = 'projects';
+                              else if (cat === 'support') tab = 'support';
+                              if (tab) {
+                                setShowNotifs(false);
+                                navigateToTab(tab);
+                              }
+                            }}
                             className={`w-full text-left p-3.5 hover:bg-[#F5F5F8] dark:hover:bg-[#321420] transition-colors ${
                               n.isRead ? 'opacity-65' : 'bg-[#FDF0F3]/80 dark:bg-[#321320]'
                             }`}

@@ -32,7 +32,7 @@ export function contentSecurityPolicy(): string {
     "font-src 'self' data: https://fonts.gstatic.com",
     "img-src 'self' data: blob: https:",
     `connect-src 'self' ${supabaseOrigin} ${supabaseWs}`,
-    "frame-src 'self'",
+    `frame-src 'self' blob: ${supabaseOrigin}`,
     "worker-src 'self' blob:",
     "manifest-src 'self'",
     "media-src 'self' data: blob: https:",

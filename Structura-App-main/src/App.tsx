@@ -19,6 +19,7 @@ import {
   publicRouteFromPath,
   type PublicRoute,
 } from './lib/routes';
+import { applyAppSeo, applyPublicSeo } from './lib/seo';
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -67,6 +68,15 @@ function StructuraRoot() {
   const [publicRoute, setPublicRoute] = useState<PublicRoute>(
     () => publicRouteFromPath(window.location.pathname) ?? 'home'
   );
+
+  useEffect(() => {
+    if (mode === 'app') {
+      const area = window.location.pathname.split('/')[1];
+      applyAppSeo(area === 'portal' || area === 'superadmin' ? area : 'workspace');
+    } else {
+      applyPublicSeo(publicRoute);
+    }
+  }, [mode, publicRoute]);
 
   useEffect(() => {
     try {

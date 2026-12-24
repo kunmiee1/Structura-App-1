@@ -1,6 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import {
   Calendar as CalendarIcon,
+  Check,
+  Hash,
+  Lock,
+  MessageSquarePlus,
+  Paperclip,
+  Users,
+  X,
   ChevronLeft,
   Loader2,
   Pencil,
@@ -22,6 +29,8 @@ import { apiRequest } from '../../lib/api';
 import type { CalendarEvent, ChatMessage, Client, Conversation, Profile } from '../../types/database';
 import { startGoogleConnect, useGoogleIntegration } from './GoogleCalendarIntegration';
 import { OptionPills, SegmentedTabs, SlideOverDrawer } from '../ui/StructuraMark';
+import { uploadWorkspaceFile } from '../../lib/fileUpload';
+import { FilePreviewModal } from './FilePreview';
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -86,154 +95,414 @@ function formatTime12h(iso: string): string {
   return `${String(h12).padStart(2, '0')}:${mStr} ${suffix}`;
 }
 
+interface ChatPerson {
+  id: string;
+  fullName: string;
+  email?: string;
+  avatarUrl?: string;
+  jobTitle?: string;
+}
+
+function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join('');
+}
+
+function Avatar({ person, size = 'w-8 h-8' }: { person?: ChatPerson; size?: string }) {
+  if (person?.avatarUrl) {
+    return (
+      <img
+        src={person.avatarUrl}
+        alt=""
+        referrerPolicy="no-referrer"
+        className={`${size} rounded-full object-cover shrink-0`}
+      />
+    );
+  }
+  return (
+    <span
+      className={`${size} rounded-full shrink-0 bg-[#F4F0FD] dark:bg-[#24183B] text-[#6842B5] dark:text-[#CBB5F7] text-[11px] font-semibold flex items-center justify-center`}
+    >
+      {initials(person?.fullName || '?')}
+    </span>
+  );
+}
+
+function timeLabel(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso.slice(11, 16);
+  const today = new Date();
+  const sameDay = d.toDateString() === today.toDateString();
+  return sameDay
+    ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+    : d.toLocaleDateString([], { day: 'numeric', month: 'short' }) +
+        ' · ' +
+        d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+
 export function ChatModule() {
   const { session } = useAuth();
   const wsId = session?.activeWorkspace.id;
+  const me = session?.user.id || '';
+  const isClient = session?.activeMembership.roleKey === 'client';
 
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [people, setPeople] = useState<ChatPerson[]>([]);
   const [activeConvId, setActiveConvId] = useState<string>('');
   const [search, setSearch] = useState('');
   const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+  const [attachment, setAttachment] = useState<File | null>(null);
+  const [uploadPct, setUploadPct] = useState(0);
+  const [previewFile, setPreviewFile] = useState<{ id: string; name: string } | null>(null);
+  const [showNew, setShowNew] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [peopleSearch, setPeopleSearch] = useState('');
+  const [groupName, setGroupName] = useState('');
+  const [mobileThread, setMobileThread] = useState(false);
+  const threadEndRef = React.useRef<HTMLDivElement>(null);
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
 
-  const load = async () => {
+  const load = React.useCallback(async () => {
     if (!wsId) return;
-    const data = await apiRequest<{ conversations: Conversation[]; messages: ChatMessage[] }>(
-      '/api/chat',
-      {},
-      wsId
-    );
+    const data = await apiRequest<{
+      conversations: Conversation[];
+      messages: ChatMessage[];
+      people?: ChatPerson[];
+    }>('/api/chat', {}, wsId);
     setConversations(data.conversations);
     setMessages(data.messages);
-    if (!activeConvId && data.conversations.length > 0) {
-      setActiveConvId(data.conversations[0].id);
-    }
-  };
+    setPeople(data.people || []);
+    setActiveConvId((prev) => {
+      const wanted = sessionStorage.getItem('structura_open_chat');
+      if (wanted && data.conversations.some((c) => c.id === wanted)) {
+        sessionStorage.removeItem('structura_open_chat');
+        setMobileThread(true);
+        return wanted;
+      }
+      if (prev && data.conversations.some((c) => c.id === prev)) return prev;
+      return data.conversations[0]?.id || '';
+    });
+  }, [wsId]);
 
   useEffect(() => {
     void load();
-  }, [wsId]);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void load();
+    }, 10000);
+    const onOpen = () => void load();
+    window.addEventListener('structura:open-chat', onOpen);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('structura:open-chat', onOpen);
+    };
+  }, [load]);
+
+  const personById = (id?: string) => people.find((p) => p.id === id);
+
+  const directTitle = (c: Conversation) => {
+    const others = (c.memberIds || []).filter((id) => id !== me);
+    if (others.length === 1) return personById(others[0])?.fullName || c.title || 'Private chat';
+    if (c.title) return c.title;
+    return others.map((id) => personById(id)?.fullName.split(' ')[0] || 'Teammate').join(', ');
+  };
+  const convTitle = (c: Conversation) => (c.channelType === 'direct' ? directTitle(c) : c.title);
+
+  const unreadFor = (convId: string) =>
+    messages.filter((m) => m.conversationId === convId && m.senderId !== me && !m.readBy.includes(me)).length;
+
+  const lastMessage = (convId: string) => {
+    let last: ChatMessage | undefined;
+    for (const m of messages) if (m.conversationId === convId) last = m;
+    return last;
+  };
 
   const activeConv = conversations.find((c) => c.id === activeConvId);
+  const activeUnread = activeConv ? unreadFor(activeConv.id) : 0;
+
+  // Mark the open conversation as read.
+  useEffect(() => {
+    if (!wsId || !activeConvId || activeUnread === 0) return;
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.conversationId === activeConvId && !m.readBy.includes(me) ? { ...m, readBy: [...m.readBy, me] } : m
+      )
+    );
+    void apiRequest(`/api/chat/${activeConvId}/read`, { method: 'POST' }, wsId).catch(() => undefined);
+  }, [activeConvId, activeUnread, wsId, me]);
+
   const threadMessages = messages.filter(
     (m) =>
       m.conversationId === activeConvId &&
-      (!search || m.body.toLowerCase().includes(search.toLowerCase()))
+      (!search || m.body.toLowerCase().includes(search.toLowerCase()) || m.senderName.toLowerCase().includes(search.toLowerCase()))
   );
+
+  useEffect(() => {
+    threadEndRef.current?.scrollIntoView({ block: 'end' });
+  }, [activeConvId, threadMessages.length]);
+
+  const q = search.trim().toLowerCase();
+  const matchesSearch = (c: Conversation) => !q || convTitle(c).toLowerCase().includes(q);
+  const sortByRecent = (a: Conversation, b: Conversation) =>
+    (lastMessage(b.id)?.createdAt || b.createdAt || '').localeCompare(lastMessage(a.id)?.createdAt || a.createdAt || '');
+  const channels = conversations.filter((c) => c.channelType !== 'direct' && matchesSearch(c));
+  const directs = conversations.filter((c) => c.channelType === 'direct' && matchesSearch(c)).sort(sortByRecent);
+
+  const openConversation = (id: string) => {
+    setActiveConvId(id);
+    setMobileThread(true);
+    setError('');
+  };
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!wsId || !activeConvId || !draft.trim()) return;
-    await apiRequest(
-      '/api/chat/messages',
-      { method: 'POST', body: JSON.stringify({ conversationId: activeConvId, body: draft }) },
-      wsId
-    );
-    setDraft('');
-    await load();
+    if (!wsId || !activeConvId || (!draft.trim() && !attachment) || sending) return;
+    setSending(true);
+    setError('');
+    try {
+      let attachmentFileId: string | undefined;
+      if (attachment) {
+        const saved = await uploadWorkspaceFile(attachment, { conversationId: activeConvId }, wsId, setUploadPct);
+        attachmentFileId = saved.id;
+      }
+      await apiRequest(
+        '/api/chat/messages',
+        {
+          method: 'POST',
+          body: JSON.stringify({ conversationId: activeConvId, body: draft, attachmentFileId }),
+        },
+        wsId
+      );
+      setDraft('');
+      setAttachment(null);
+      setUploadPct(0);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Message not sent. Please try again.');
+    } finally {
+      setSending(false);
+    }
   };
+
+  const startDirect = async () => {
+    if (!wsId || picked.length === 0) return;
+    setError('');
+    try {
+      const res = await apiRequest<{ conversation: Conversation }>(
+        '/api/chat/direct',
+        {
+          method: 'POST',
+          body: JSON.stringify({ memberIds: picked, title: picked.length > 1 ? groupName : undefined }),
+        },
+        wsId
+      );
+      setShowNew(false);
+      setPicked([]);
+      setGroupName('');
+      setPeopleSearch('');
+      await load();
+      openConversation(res.conversation.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not start the chat.');
+    }
+  };
+
+  const pickablePeople = people.filter(
+    (p) =>
+      p.id !== me &&
+      (!peopleSearch.trim() ||
+        p.fullName.toLowerCase().includes(peopleSearch.toLowerCase()) ||
+        (p.email || '').toLowerCase().includes(peopleSearch.toLowerCase()))
+  );
+
+  const subtitle = (c?: Conversation) => {
+    if (!c) return '';
+    if (c.channelType === 'direct') {
+      const others = (c.memberIds || []).filter((id) => id !== me);
+      if (others.length === 1) return `Private chat · ${personById(others[0])?.jobTitle || 'Team member'}`;
+      return `Private group · ${(c.memberIds || []).map((id) => (id === me ? 'You' : personById(id)?.fullName.split(' ')[0] || 'Teammate')).join(', ')}`;
+    }
+    if (c.channelType === 'internal') return 'Team channel · everyone on the team';
+    if (c.channelType === 'project') return 'Project channel';
+    return 'Client channel · visible to the client';
+  };
+
+  const ConversationButton = ({ c }: { c: Conversation }) => {
+    const active = activeConvId === c.id;
+    const unread = unreadFor(c.id);
+    const last = lastMessage(c.id);
+    const others = (c.memberIds || []).filter((id) => id !== me);
+    return (
+      <button
+        type="button"
+        onClick={() => openConversation(c.id)}
+        className={`w-full text-left px-3 py-2.5 rounded-2xl transition-all flex items-center gap-3 ${
+          active
+            ? 'bg-white dark:bg-[#321320] shadow-xs border border-[#E8E8EE] dark:border-[#522135]'
+            : 'border border-transparent hover:bg-white/70 dark:hover:bg-[#2A101B]'
+        }`}
+      >
+        {c.channelType === 'direct' ? (
+          others.length === 1 ? (
+            <Avatar person={personById(others[0])} />
+          ) : (
+            <span className="w-8 h-8 rounded-full shrink-0 bg-[#FEF4E8] dark:bg-[#2F1E10] text-[#B86117] dark:text-[#F5B97C] flex items-center justify-center">
+              <Users className="w-4 h-4" />
+            </span>
+          )
+        ) : (
+          <span
+            className={`w-8 h-8 rounded-full shrink-0 flex items-center justify-center ${
+              c.channelType === 'client'
+                ? 'bg-[#EEF8F2] text-[#1D7A4E] dark:bg-[#132C20] dark:text-[#7CE0AD]'
+                : 'bg-[#F4F0FD] text-[#6842B5] dark:bg-[#24183B] dark:text-[#CBB5F7]'
+            }`}
+          >
+            <Hash className="w-4 h-4" />
+          </span>
+        )}
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center justify-between gap-2">
+            <span className={`text-sm truncate ${unread ? 'font-bold' : 'font-semibold'} text-[#2E0B18] dark:text-[#F8EFF2]`}>
+              {convTitle(c)}
+            </span>
+            {unread > 0 && (
+              <span className="px-1.5 min-w-[18px] h-[18px] rounded-full bg-[#A5264F] text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
+                {unread}
+              </span>
+            )}
+          </span>
+          <span className="block text-xs text-[#7E636C] dark:text-[#C2A4AE] truncate">
+            {last
+              ? `${last.senderId === me ? 'You' : last.senderName.split(' ')[0]}: ${last.body || last.attachmentName || ''}`
+              : c.channelType === 'direct'
+                ? 'Say hello'
+                : c.channelType}
+          </span>
+        </span>
+      </button>
+    );
+  };
+
+  const sectionLabel = 'px-2 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#8F747D] dark:text-[#A68691]';
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#1F0A12] dark:text-[#F8EFF2]">
-          Messages
-        </h1>
-        <p className="text-xs sm:text-sm text-[#70555E] dark:text-[#C2A4AE] mt-0.5 tabular-nums">
-          {conversations.length} active channels
-        </p>
-      </div>
-
-      {/* Mobile Horizontal Channel Pill Switcher */}
-      <div className="lg:hidden space-y-2.5">
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search messages..."
-          className="w-full px-4 py-2 text-sm rounded-full input-surface"
-        />
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-          {conversations.map((c) => {
-            const active = activeConvId === c.id;
-            return (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => setActiveConvId(c.id)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                  active
-                    ? 'nav-pill-active'
-                    : 'bento-card text-[#70555E] dark:text-[#C2A4AE]'
-                }`}
-              >
-                {c.title}
-              </button>
-            );
-          })}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#1F0A12] dark:text-[#F8EFF2]">
+            Messages
+          </h1>
+          <p className="text-xs sm:text-sm text-[#70555E] dark:text-[#C2A4AE] mt-0.5 tabular-nums">
+            {channels.length} channels{!isClient && ` · ${directs.length} private chats`}
+          </p>
         </div>
+        {!isClient && (
+          <button
+            type="button"
+            onClick={() => setShowNew(true)}
+            className="px-4 py-2 text-sm font-semibold btn-ink rounded-full inline-flex items-center gap-1.5"
+          >
+            <MessageSquarePlus className="w-4 h-4" />
+            New message
+          </button>
+        )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 bento-card overflow-hidden min-h-[500px] sm:min-h-[580px]">
-        <div className="hidden lg:flex lg:col-span-4 border-r border-[#E8E8EE] dark:border-[#3E1A28] flex-col bg-[#F7F7FA]/60 dark:bg-[#1E0B13]">
-          <div className="p-4 border-b border-[#E8E8EE] dark:border-[#3E1A28]">
+      <div className="grid grid-cols-1 lg:grid-cols-12 bento-card overflow-hidden h-[calc(100dvh-19rem)] lg:h-[calc(100dvh-13rem)] min-h-[420px] max-h-[760px]">
+        <div
+          className={`${mobileThread ? 'hidden' : 'flex'} lg:flex lg:col-span-4 border-r border-[#E8E8EE] dark:border-[#3E1A28] flex-col bg-[#F7F7FA]/60 dark:bg-[#1E0B13] min-h-0`}
+        >
+          <div className="p-3 border-b border-[#E8E8EE] dark:border-[#3E1A28]">
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search channels..."
+              placeholder="Search chats and messages..."
+              aria-label="Search chats"
               className="w-full px-4 py-2 text-sm rounded-full input-surface"
             />
           </div>
-          <div className="p-3 space-y-2 flex-1 overflow-y-auto">
-            {conversations.map((c) => {
-              const active = activeConvId === c.id;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setActiveConvId(c.id)}
-                  className={`w-full text-left px-4 py-3.5 rounded-2xl transition-all ${
-                    active
-                      ? 'bg-white dark:bg-[#321320] shadow-xs border border-[#E8E8EE] dark:border-[#522135]'
-                      : 'hover:bg-white/70 dark:hover:bg-[#2A101B]'
-                  }`}
-                >
-                  <span
-                    className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wide ${
-                      c.channelType === 'client'
-                        ? 'bg-[#EEF8F2] text-[#1D7A4E] dark:bg-[#132C20] dark:text-[#7CE0AD]'
-                        : 'bg-[#F4F0FD] text-[#6842B5] dark:bg-[#24183B] dark:text-[#CBB5F7]'
-                    }`}
+          <div className="p-2 flex-1 overflow-y-auto">
+            {!isClient && (
+              <>
+                <div className="flex items-center justify-between">
+                  <p className={sectionLabel}>Private chats</p>
+                  <button
+                    type="button"
+                    onClick={() => setShowNew(true)}
+                    className="mt-2 mr-1 p-1 rounded-full hover:bg-white dark:hover:bg-[#2A101B] text-[#8F2246] dark:text-[#D6B08A]"
+                    aria-label="New private chat"
                   >
-                    {c.channelType}
-                  </span>
-                  <p className="text-sm font-semibold text-[#2E0B18] dark:text-[#F8EFF2] mt-1.5 truncate">
-                    {c.title}
-                  </p>
-                </button>
-              );
-            })}
+                    <Plus className="w-4 h-4" />
+                  </button>
+                </div>
+                {directs.length === 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowNew(true)}
+                    className="w-full text-left px-3 py-2.5 text-xs text-[#70555E] dark:text-[#C2A4AE] hover:text-[#8F2246]"
+                  >
+                    Message one teammate privately →
+                  </button>
+                ) : (
+                  <div className="space-y-1">
+                    {directs.map((c) => (
+                      <ConversationButton key={c.id} c={c} />
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+            <p className={sectionLabel}>Channels</p>
+            <div className="space-y-1">
+              {channels.map((c) => (
+                <ConversationButton key={c.id} c={c} />
+              ))}
+            </div>
           </div>
         </div>
 
-        <div className="lg:col-span-8 flex flex-col min-w-0">
-          <div className="px-5 sm:px-6 py-4 border-b border-[#E8E8EE] dark:border-[#3E1A28] flex items-center justify-between bg-white dark:bg-[#230D16]">
-            <div className="min-w-0">
-              <h2 className="font-display text-base sm:text-lg font-semibold text-[#2E0B18] dark:text-[#F8EFF2] truncate">
-                {activeConv?.title || 'Select a channel'}
+        <div className={`${mobileThread ? 'flex' : 'hidden'} lg:flex lg:col-span-8 flex-col min-w-0 min-h-0`}>
+          <div className="px-4 sm:px-6 py-3.5 border-b border-[#E8E8EE] dark:border-[#3E1A28] flex items-center gap-3 bg-white dark:bg-[#230D16]">
+            <button
+              type="button"
+              onClick={() => setMobileThread(false)}
+              className="lg:hidden p-1.5 -ml-1 rounded-full bento-soft"
+              aria-label="Back to chats"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            {activeConv?.channelType === 'direct' &&
+              (activeConv.memberIds || []).filter((id) => id !== me).length === 1 && (
+                <Avatar person={personById((activeConv.memberIds || []).find((id) => id !== me))} size="w-9 h-9" />
+              )}
+            <div className="min-w-0 flex-1">
+              <h2 className="font-display text-base sm:text-lg font-semibold text-[#2E0B18] dark:text-[#F8EFF2] truncate flex items-center gap-1.5">
+                {activeConv?.channelType === 'direct' && <Lock className="w-3.5 h-3.5 text-[#8F747D] shrink-0" />}
+                {activeConv ? convTitle(activeConv) : 'Select a chat'}
               </h2>
-              <p className="text-xs text-[#70555E] dark:text-[#C2A4AE] truncate">
-                {activeConv?.channelType === 'internal' ? 'Internal team' : 'Client thread'}
-              </p>
+              <p className="text-xs text-[#70555E] dark:text-[#C2A4AE] truncate">{subtitle(activeConv)}</p>
             </div>
           </div>
 
-          <div className="flex-1 p-5 space-y-4 overflow-y-auto bg-[#F7F7FA]/60 dark:bg-[#17080E]">
+          <div className="flex-1 min-h-0 p-4 sm:p-5 space-y-4 overflow-y-auto bg-[#F7F7FA]/60 dark:bg-[#17080E]">
+            {threadMessages.length === 0 && (
+              <p className="text-center text-sm text-[#70555E] dark:text-[#C2A4AE] py-10">
+                {search ? 'No messages match your search.' : 'No messages yet. Say hello 👋'}
+              </p>
+            )}
             {threadMessages.map((m) => {
-              const isMe = m.senderId === session?.user.id;
+              const isMe = m.senderId === me;
               return (
                 <div key={m.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
                   <div className="text-[11px] font-medium text-[#7E636C] dark:text-[#C2A4AE] mb-1">
-                    {m.senderName} · <span className="font-mono">{m.createdAt.slice(11, 16)}</span>
+                    {isMe ? 'You' : m.senderName} · <span className="tabular-nums">{timeLabel(m.createdAt)}</span>
                   </div>
                   <div
                     className={`max-w-[85%] sm:max-w-lg rounded-2xl px-4 py-3 text-sm leading-relaxed ${
@@ -242,38 +511,186 @@ export function ChatModule() {
                         : 'bg-white dark:bg-[#28101A] border border-[#ECECF1] dark:border-[#3E1A28] text-[#2E0B18] dark:text-[#F8EFF2]'
                     }`}
                   >
-                    <p>{m.body}</p>
-                    {m.attachmentName && (
-                      <p className="mt-1.5 text-xs font-mono opacity-80">
-                        Attachment: {m.attachmentName}
-                      </p>
-                    )}
+                    {m.body && <p className="whitespace-pre-wrap break-words">{m.body}</p>}
+                    {m.attachmentName &&
+                      (m.attachmentFileId ? (
+                        <button
+                          type="button"
+                          onClick={() => setPreviewFile({ id: m.attachmentFileId!, name: m.attachmentName! })}
+                          className={`${m.body ? 'mt-2' : ''} inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold ${
+                            isMe ? 'bg-white/15 hover:bg-white/25' : 'bg-[#F4F0FD] dark:bg-[#24183B] text-[#6842B5] dark:text-[#CBB5F7]'
+                          }`}
+                        >
+                          <Paperclip className="w-3.5 h-3.5" />
+                          <span className="truncate max-w-[220px]">{m.attachmentName}</span>
+                        </button>
+                      ) : (
+                        <p className="mt-1.5 text-xs opacity-80">Attachment: {m.attachmentName}</p>
+                      ))}
                   </div>
                 </div>
               );
             })}
+            <div ref={threadEndRef} />
           </div>
 
+          {error && (
+            <p role="alert" className="px-4 pt-2 text-xs font-medium text-[#B42318] bg-white dark:bg-[#230D16]">
+              {error}
+            </p>
+          )}
+          {attachment && (
+            <div className="px-4 pt-2 bg-white dark:bg-[#230D16] flex items-center gap-2 text-xs">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bento-soft max-w-full">
+                <Paperclip className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{attachment.name}</span>
+                {sending && <span className="tabular-nums">{uploadPct}%</span>}
+                {!sending && (
+                  <button type="button" onClick={() => setAttachment(null)} aria-label="Remove attachment">
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </span>
+            </div>
+          )}
           <form
             onSubmit={handleSend}
-            className="p-3.5 sm:p-4 border-t border-[#E8E8EE] dark:border-[#3E1A28] flex gap-2 bg-white dark:bg-[#230D16]"
+            className="p-3 sm:p-4 border-t border-[#E8E8EE] dark:border-[#3E1A28] flex gap-2 bg-white dark:bg-[#230D16]"
           >
+            <input
+              ref={fileInputRef}
+              type="file"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = '';
+                if (!f) return;
+                if (f.size > 25 * 1024 * 1024) {
+                  setError('Files can be up to 25 MB.');
+                  return;
+                }
+                setError('');
+                setAttachment(f);
+              }}
+            />
+            <button
+              type="button"
+              disabled={!activeConv || sending}
+              onClick={() => fileInputRef.current?.click()}
+              className="p-2.5 rounded-full bento-soft shrink-0 disabled:opacity-50"
+              aria-label="Attach a file"
+              title="Attach a file"
+            >
+              <Paperclip className="w-4 h-4" />
+            </button>
             <input
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder="Write a message..."
+              disabled={!activeConv}
+              placeholder={
+                activeConv ? `Message ${activeConv.channelType === 'direct' ? convTitle(activeConv) : `#${activeConv.title}`}` : 'Pick a chat'
+              }
+              aria-label="Message"
               className="flex-1 min-w-0 px-4 py-2.5 text-sm rounded-full input-surface"
             />
             <button
               type="submit"
-              className="px-4 sm:px-5 py-2.5 text-xs sm:text-sm font-semibold btn-ink rounded-full inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              disabled={!activeConv || sending || (!draft.trim() && !attachment)}
+              className="px-4 sm:px-5 py-2.5 text-xs sm:text-sm font-semibold btn-ink rounded-full inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-60"
             >
-              <Send className="w-3.5 h-3.5" />
+              {sending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
               <span>Send</span>
             </button>
           </form>
         </div>
       </div>
+
+      <SlideOverDrawer
+        open={showNew}
+        onClose={() => setShowNew(false)}
+        title="New message"
+        subtitle="Only the people you pick can see this chat"
+        icon={MessageSquarePlus}
+        tone="lavender"
+        footer={
+          <div className="flex items-center justify-end gap-2.5">
+            <button type="button" onClick={() => setShowNew(false)} className="px-4 py-2 text-sm font-medium bento-soft rounded-full">
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={picked.length === 0}
+              onClick={() => void startDirect()}
+              className="px-5 py-2 text-sm font-semibold btn-ink rounded-full disabled:opacity-60"
+            >
+              {picked.length > 1 ? `Start group chat (${picked.length})` : 'Start chat'}
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <input
+            value={peopleSearch}
+            onChange={(e) => setPeopleSearch(e.target.value)}
+            placeholder="Search teammates..."
+            aria-label="Search teammates"
+            className="w-full px-4 py-2.5 text-sm rounded-xl input-surface"
+          />
+          {pickablePeople.length === 0 ? (
+            <p className="text-sm text-[#70555E] dark:text-[#C2A4AE]">
+              {people.length <= 1 ? 'Invite teammates in Settings to message them privately.' : 'No one matches that search.'}
+            </p>
+          ) : (
+            <div className="space-y-1.5">
+              {pickablePeople.map((p) => {
+                const on = picked.includes(p.id);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setPicked(on ? picked.filter((x) => x !== p.id) : [...picked, p.id])}
+                    className={`w-full text-left px-3 py-2.5 rounded-2xl flex items-center gap-3 border transition-colors ${
+                      on
+                        ? 'border-[#8F2246] bg-[#FDF0F3] dark:bg-[#321320]'
+                        : 'border-[#E8E8EE] dark:border-[#3E1A28] hover:bg-[#F7F7FA] dark:hover:bg-[#2A101B]'
+                    }`}
+                  >
+                    <Avatar person={p} size="w-9 h-9" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold text-[#2E0B18] dark:text-[#F8EFF2] truncate">{p.fullName}</span>
+                      <span className="block text-xs text-[#7E636C] dark:text-[#C2A4AE] truncate">{p.jobTitle || p.email}</span>
+                    </span>
+                    <span
+                      className={`w-5 h-5 rounded-full border flex items-center justify-center ${
+                        on ? 'bg-[#8F2246] border-[#8F2246] text-white' : 'border-[#D8D8E0]'
+                      }`}
+                    >
+                      {on && <Check className="w-3 h-3" />}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {picked.length > 1 && (
+            <div>
+              <label htmlFor="group-name" className="block text-xs font-semibold text-[#2E0B18] dark:text-[#F8EFF2] mb-1">
+                Group name (optional)
+              </label>
+              <input
+                id="group-name"
+                value={groupName}
+                onChange={(e) => setGroupName(e.target.value)}
+                placeholder="e.g. Launch squad"
+                className="w-full px-3.5 py-2.5 text-sm rounded-xl input-surface"
+              />
+            </div>
+          )}
+        </div>
+      </SlideOverDrawer>
+
+      <FilePreviewModal file={previewFile} onClose={() => setPreviewFile(null)} />
     </div>
   );
 }

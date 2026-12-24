@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /workspace/
+Disallow: /portal/
+Disallow: /superadmin/
+Disallow: /invite/
+
+Sitemap: https://www.structurahq.com/sitemap.xml

@@ -37,6 +37,7 @@ import type {
   Project,
   TaskItem,
 } from '../../types/database';
+import { formatDateRange } from './WorkFields';
 
 interface AnalyticsOverview {
   totalClients: number;
@@ -549,7 +550,7 @@ export function OverviewModule({
                   </button>
                 </div>
                 <p className={`mt-1 text-xs ${muted} truncate`}>
-                  {(task.clientId && clientMap.get(task.clientId)) || 'Internal'} · due {task.dueDate.slice(5, 10)}
+                  {(task.clientId && clientMap.get(task.clientId)) || 'Internal'} · due {formatDateRange(task.startDate, task.dueDate)}
                 </p>
                 <div className="mt-2.5 flex items-center justify-between gap-2">
                   <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide ${PRIORITY_BADGE[task.priority] || ''}`}>
@@ -755,7 +756,7 @@ export function OverviewModule({
                     <span className="text-white/60">Priority</span> <b className="capitalize">{priorityProject.priority}</b>
                   </span>
                   <span className="px-3 py-1.5 rounded-xl bg-white/10 text-xs">
-                    <span className="text-white/60">Due</span> <b>{priorityProject.deadline?.slice(0, 10) || '—'}</b>
+                    <span className="text-white/60">Due</span> <b>{priorityProject.deadline ? formatDateRange(priorityProject.startDate, priorityProject.deadline) : '—'}</b>
                   </span>
                 </div>
               </div>

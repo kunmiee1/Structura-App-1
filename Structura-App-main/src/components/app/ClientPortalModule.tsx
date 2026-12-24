@@ -20,6 +20,7 @@ import type {
   TaskItem,
 } from '../../types/database';
 import { StatusText } from '../ui/StructuraMark';
+import { formatDateRange } from './WorkFields';
 
 export function ClientPortalOverview({ onNavigateTab }: { onNavigateTab: (tab: string) => void }) {
   const { session } = useAuth();
@@ -175,7 +176,7 @@ export function ClientPortalOverview({ onNavigateTab }: { onNavigateTab: (tab: s
                   />
                 </div>
                 <p className="text-xs text-[#70555E] dark:text-[#C2A4AE] font-mono">
-                  Due {p.deadline}
+                  Due {formatDateRange(p.startDate, p.deadline)}
                 </p>
               </div>
             ))}

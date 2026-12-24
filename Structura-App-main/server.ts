@@ -28,7 +28,20 @@ import {
   verifyCheckoutOrder,
   verifyWebhookSignature,
 } from './server/nomba.ts';
-import type { PermissionKey, PlanFeatureFlags, PlanFeatureKey, RoleKey, SupportMessage, SupportTicket, CalendarEvent } from './src/types/database.ts';
+import type { PermissionKey, PlanFeatureFlags, PlanFeatureKey, RoleKey, SupportMessage, SupportTicket, CalendarEvent, WorkspaceFile } from './src/types/database.ts';
+import {
+  MAX_FILE_BYTES,
+  buildStoragePath,
+  confirmStoredObject,
+  createUploadTarget,
+  createViewUrl,
+  localObjectPath,
+  removeStoredObject,
+  signFileToken,
+  storageMode,
+  verifyFileToken,
+  writeLocalObject,
+} from './server/fileStorage.ts';
 import {
   clearSessionCookies,
   createSessionToken,
@@ -1528,6 +1541,61 @@ app.get('/api/projects', requireWorkspace, (req: AuthedRequest, res) => {
   res.json({ projects });
 });
 
+// ---------------------------------------------------------------------------
+// Assignment & date-range helpers (tasks and projects)
+// ---------------------------------------------------------------------------
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Active internal (non-client) member ids of a workspace. */
+function internalMemberIds(db: DatabaseState, wsId: string): Set<string> {
+  return new Set(
+    db.workspaceMembers
+      .filter((m) => m.workspaceId === wsId && m.roleKey !== 'client' && m.status === 'active')
+      .map((m) => m.userId)
+  );
+}
+
+/** Reads an optional start date. Returns undefined to leave unchanged, '' to clear, or a YYYY-MM-DD. */
+function readStartDate(raw: unknown): string | undefined | null {
+  if (raw === undefined) return undefined;
+  if (raw === null || raw === '') return '';
+  return typeof raw === 'string' && ISO_DAY.test(raw) ? raw : null;
+}
+
+function notifyProjectMembers(
+  db: DatabaseState,
+  project: { id: string; workspaceId: string; name: string; deadline: string; startDate?: string },
+  newMemberIds: string[],
+  actor: { id: string; fullName: string },
+  workspaceName: string
+) {
+  for (const uid of newMemberIds) {
+    if (uid === actor.id) continue;
+    const member = db.profiles.find((p) => p.id === uid && p.isActive);
+    if (!member) continue;
+    db.notifications.unshift({
+      id: newId('ntf'),
+      workspaceId: project.workspaceId,
+      userId: uid,
+      category: 'project',
+      title: `You were added to ${project.name}`,
+      body: `${actor.fullName} added you to this project.`,
+      isRead: false,
+      createdAt: new Date().toISOString(),
+    });
+    mail(
+      member.email,
+      emails.projectAssigned({
+        name: member.fullName,
+        projectName: project.name,
+        dueDate: project.startDate ? `${project.startDate} to ${project.deadline}` : project.deadline,
+        assignerName: actor.fullName,
+        workspaceName,
+      })
+    );
+  }
+}
+
 app.post(
   '/api/projects',
   requireWorkspace,
@@ -1540,6 +1608,18 @@ app.post(
     }
     const db = getDb();
     const wsId = req.tenant!.workspace.id;
+    const members = internalMemberIds(db, wsId);
+    const startDate = readStartDate(req.body?.startDate);
+    if (startDate === null) return res.status(400).json({ error: 'Start date must be a valid date.' });
+    if (deadline !== undefined && !ISO_DAY.test(String(deadline))) {
+      return res.status(400).json({ error: 'Deadline must be a valid date.' });
+    }
+    if (startDate && deadline && startDate > String(deadline)) {
+      return res.status(400).json({ error: 'The start date must be on or before the deadline.' });
+    }
+    const pickedIds = Array.isArray(assigneeIds)
+      ? [...new Set(assigneeIds.map(String))].filter((id) => members.has(id))
+      : [];
     const project = {
       id: newId('prj'),
       workspaceId: wsId,
@@ -1549,8 +1629,9 @@ app.post(
       status: status || 'planning',
       priority: priority || 'medium',
       progress: status === 'completed' ? 100 : 10,
-      deadline: deadline || '2026-12-30',
-      assigneeIds: Array.isArray(assigneeIds) ? assigneeIds : [req.tenant!.user.id],
+      startDate: startDate || undefined,
+      deadline: deadline || new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
+      assigneeIds: pickedIds.length ? pickedIds : [req.tenant!.user.id],
       isArchived: false,
       comments: [],
       attachments: [],
@@ -1561,6 +1642,8 @@ app.post(
     logAudit(wsId, req.tenant!.user, 'PROJECT_CREATED', 'project', project.id, {
       name: project.name,
     });
+    notifyProjectMembers(db, project, project.assigneeIds, req.tenant!.user, req.tenant!.workspace.name);
+    saveDb();
     res.status(201).json({ project });
   }
 );
@@ -1575,13 +1658,32 @@ app.patch(
     const wsId = req.tenant!.workspace.id;
     const project = db.projects.find((p) => p.id === req.params.id && p.workspaceId === wsId);
     if (!project) return res.status(404).json({ error: 'Project not found' });
-    const allowed = ['name', 'description', 'clientId', 'status', 'priority', 'progress', 'deadline', 'assigneeIds', 'isArchived'] as const;
+    const startDate = readStartDate(req.body?.startDate);
+    if (startDate === null) return res.status(400).json({ error: 'Start date must be a valid date.' });
+    if (req.body?.deadline !== undefined && !ISO_DAY.test(String(req.body.deadline))) {
+      return res.status(400).json({ error: 'Deadline must be a valid date.' });
+    }
+    const nextDeadline = req.body?.deadline !== undefined ? String(req.body.deadline) : project.deadline;
+    const nextStart = startDate !== undefined ? startDate : project.startDate || '';
+    if (nextStart && nextStart > nextDeadline) {
+      return res.status(400).json({ error: 'The start date must be on or before the deadline.' });
+    }
+    const previousMembers = new Set(project.assigneeIds || []);
+    const allowed = ['name', 'description', 'clientId', 'status', 'priority', 'progress', 'deadline', 'isArchived'] as const;
     for (const k of allowed) {
       if (req.body?.[k] !== undefined) {
         (project as unknown as Record<string, unknown>)[k] = req.body[k];
       }
     }
+    if (startDate !== undefined) project.startDate = startDate || undefined;
+    let added: string[] = [];
+    if (Array.isArray(req.body?.assigneeIds)) {
+      const members = internalMemberIds(db, wsId);
+      project.assigneeIds = [...new Set<string>(req.body.assigneeIds.map((x: unknown) => String(x)))].filter((id) => members.has(id));
+      added = project.assigneeIds.filter((id) => !previousMembers.has(id));
+    }
     if (req.body?.status === 'completed') project.progress = 100;
+    notifyProjectMembers(db, project, added, req.tenant!.user, req.tenant!.workspace.name);
     saveDb();
     logAudit(wsId, req.tenant!.user, 'PROJECT_UPDATED', 'project', project.id);
     res.json({ project });
@@ -1663,6 +1765,17 @@ app.post(
     }
     const db = getDb();
     const wsId = req.tenant!.workspace.id;
+    if (assigneeId && !internalMemberIds(db, wsId).has(String(assigneeId))) {
+      return res.status(400).json({ error: 'Pick an active team member to assign this task to.' });
+    }
+    const startDate = readStartDate(req.body?.startDate);
+    if (startDate === null) return res.status(400).json({ error: 'Start date must be a valid date.' });
+    if (dueDate !== undefined && !ISO_DAY.test(String(dueDate))) {
+      return res.status(400).json({ error: 'Due date must be a valid date.' });
+    }
+    if (startDate && dueDate && startDate > String(dueDate)) {
+      return res.status(400).json({ error: 'The start date must be on or before the due date.' });
+    }
     const task = {
       id: newId('tsk'),
       workspaceId: wsId,
@@ -1672,8 +1785,9 @@ app.post(
       description: String(description || '').trim(),
       status: status || 'todo',
       priority: priority || 'medium',
-      assigneeId: assigneeId || req.tenant!.user.id,
-      dueDate: dueDate || '2026-11-30',
+      assigneeId: assigneeId ? String(assigneeId) : req.tenant!.user.id,
+      startDate: startDate || undefined,
+      dueDate: dueDate || new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
       clientVisible: Boolean(clientVisible),
       comments: [],
       attachments: [],
@@ -1682,6 +1796,19 @@ app.post(
     db.tasks.unshift(task);
     saveDb();
     logAudit(wsId, req.tenant!.user, 'TASK_CREATED', 'task', task.id, { title: task.title });
+    if (task.assigneeId !== req.tenant!.user.id) {
+      db.notifications.unshift({
+        id: newId('ntf'),
+        workspaceId: wsId,
+        userId: task.assigneeId,
+        category: 'task',
+        title: `New task: ${task.title}`,
+        body: `${req.tenant!.user.fullName} assigned this task to you.`,
+        isRead: false,
+        createdAt: new Date().toISOString(),
+      });
+      saveDb();
+    }
     notifyTaskAssignee(db, task, req.tenant!.user, req.tenant!.workspace.name);
     res.status(201).json({ task });
   }
@@ -1697,12 +1824,38 @@ app.patch(
     const wsId = req.tenant!.workspace.id;
     const task = db.tasks.find((t) => t.id === req.params.id && t.workspaceId === wsId);
     if (!task) return res.status(404).json({ error: 'Task not found' });
+    if (req.body?.assigneeId && !internalMemberIds(db, wsId).has(String(req.body.assigneeId))) {
+      return res.status(400).json({ error: 'Pick an active team member to assign this task to.' });
+    }
+    const startDate = readStartDate(req.body?.startDate);
+    if (startDate === null) return res.status(400).json({ error: 'Start date must be a valid date.' });
+    if (req.body?.dueDate !== undefined && !ISO_DAY.test(String(req.body.dueDate))) {
+      return res.status(400).json({ error: 'Due date must be a valid date.' });
+    }
+    const nextDue = req.body?.dueDate !== undefined ? String(req.body.dueDate) : task.dueDate;
+    const nextStart = startDate !== undefined ? startDate : task.startDate || '';
+    if (nextStart && nextStart > nextDue) {
+      return res.status(400).json({ error: 'The start date must be on or before the due date.' });
+    }
     const previousAssignee = task.assigneeId;
     const fields = ['title', 'description', 'projectId', 'clientId', 'status', 'priority', 'assigneeId', 'dueDate', 'clientVisible'] as const;
     for (const k of fields) {
       if (req.body?.[k] !== undefined) {
         (task as unknown as Record<string, unknown>)[k] = req.body[k];
       }
+    }
+    if (startDate !== undefined) task.startDate = startDate || undefined;
+    if (task.assigneeId && task.assigneeId !== previousAssignee && task.assigneeId !== req.tenant!.user.id) {
+      db.notifications.unshift({
+        id: newId('ntf'),
+        workspaceId: wsId,
+        userId: task.assigneeId,
+        category: 'task',
+        title: `New task: ${task.title}`,
+        body: `${req.tenant!.user.fullName} assigned this task to you.`,
+        isRead: false,
+        createdAt: new Date().toISOString(),
+      });
     }
     saveDb();
     if (task.assigneeId && task.assigneeId !== previousAssignee) {
@@ -1897,59 +2050,188 @@ app.delete(
   }
 );
 
+/** Clients see only their client-visible files; chat attachments follow the chat's visibility. */
+function canAccessFile(db: DatabaseState, file: WorkspaceFile, tenant: NonNullable<AuthedRequest['tenant']>): boolean {
+  if (file.workspaceId !== tenant.workspace.id) return false;
+  if (file.conversationId) {
+    const conv = db.conversations.find((c) => c.id === file.conversationId && c.workspaceId === file.workspaceId);
+    return Boolean(conv && canSeeConversation(conv, tenant));
+  }
+  if (tenant.membership.roleKey === 'client') {
+    return file.clientVisible && file.clientId === tenant.clientIdForPortal;
+  }
+  return true;
+}
+
 app.get('/api/files', requireWorkspace, (req: AuthedRequest, res) => {
   const db = getDb();
-  const wsId = req.tenant!.workspace.id;
-  let files = db.files.filter((f) => f.workspaceId === wsId);
-  if (req.tenant!.membership.roleKey === 'client') {
-    files = files.filter(
-      (f) => f.clientVisible && f.clientId === req.tenant!.clientIdForPortal
-    );
-  }
-  res.json({ files });
+  const files = db.files.filter(
+    (f) => !f.conversationId && f.uploadStatus !== 'pending' && canAccessFile(db, f, req.tenant!)
+  );
+  res.json({ files, storage: storageMode(), maxBytes: MAX_FILE_BYTES });
 });
 
-app.post(
-  '/api/files',
-  requireWorkspace,
-  requirePermission('files.write'),
-  (req: AuthedRequest, res) => {
-    const { name, mimeType, sizeBytes, category, clientId, projectId, clientVisible, previewText } =
-      req.body ?? {};
-    if (!name) return res.status(400).json({ error: 'File name is required' });
+/** Step 1 of an upload: create the record and hand back where to send the bytes. */
+app.post('/api/files/upload', requireWorkspace, async (req: AuthedRequest, res) => {
+  const { name, mimeType, sizeBytes, category, clientId, projectId, clientVisible, conversationId } =
+    req.body ?? {};
+  const cleanName = typeof name === 'string' ? name.trim().slice(0, 200) : '';
+  if (!cleanName) return res.status(400).json({ error: 'File name is required' });
+  const size = Number(sizeBytes);
+  if (!Number.isFinite(size) || size <= 0) return res.status(400).json({ error: 'That file looks empty.' });
+  if (size > MAX_FILE_BYTES) return res.status(413).json({ error: 'Files can be up to 25 MB.' });
+  const db = getDb();
+  const tenant = req.tenant!;
+  const wsId = tenant.workspace.id;
+  const isClient = tenant.membership.roleKey === 'client';
+  let convId: string | undefined;
+  if (conversationId) {
+    const conv = db.conversations.find((c) => c.id === String(conversationId) && c.workspaceId === wsId);
+    if (!conv || !canSeeConversation(conv, tenant)) {
+      return res.status(403).json({ error: 'You are not part of this conversation.' });
+    }
+    convId = conv.id;
+  } else if (!tenant.permissions.includes('files.write')) {
+    return res.status(403).json({ error: 'Permission denied: requires files.write' });
+  }
+  // Clean old abandoned uploads (older than a day).
+  const dayAgo = Date.now() - 86400000;
+  for (let i = db.files.length - 1; i >= 0; i--) {
+    const f = db.files[i];
+    if (f.uploadStatus === 'pending' && Date.parse(f.createdAt) < dayAgo) {
+      if (f.storagePath) void removeStoredObject(f.storagePath);
+      db.files.splice(i, 1);
+    }
+  }
+  const id = newId('fil');
+  const storagePath = buildStoragePath(wsId, id, cleanName);
+  const mime = typeof mimeType === 'string' && /^[\w.+-]+\/[\w.+-]+$/.test(mimeType) ? mimeType : 'application/octet-stream';
+  const file: WorkspaceFile = {
+    id,
+    workspaceId: wsId,
+    clientId: (isClient ? tenant.clientIdForPortal : clientId) || undefined,
+    projectId: projectId || undefined,
+    conversationId: convId,
+    name: cleanName,
+    mimeType: mime,
+    sizeBytes: size,
+    category: convId ? 'Chat attachment' : String(category || 'Deliverable').trim().slice(0, 60),
+    clientVisible: isClient ? true : Boolean(clientVisible),
+    uploadedByName: tenant.user.fullName,
+    uploadedById: tenant.user.id,
+    previewText: '',
+    storagePath,
+    uploadStatus: 'pending',
+    createdAt: new Date().toISOString(),
+  };
+  let upload: { url: string; local: boolean };
+  try {
+    if (storageMode() === 'supabase') {
+      const target = await createUploadTarget(storagePath);
+      upload = { url: target.signedUrl, local: false };
+    } else {
+      upload = { url: `/api/files/${id}/content?token=${signFileToken(id, 'upload', 900)}`, local: true };
+    }
+  } catch (err) {
+    console.error('[files] upload target failed', err);
+    return res.status(503).json({ error: 'File storage is not available right now. Please try again shortly.' });
+  }
+  db.files.unshift(file);
+  saveDb();
+  res.status(201).json({ file, upload });
+});
+
+/** Local dev only: receive the bytes (hosted uploads go straight to Supabase). */
+app.put(
+  '/api/files/:id/content',
+  express.raw({ type: () => true, limit: MAX_FILE_BYTES + 1024 }),
+  (req, res) => {
+    if (storageMode() !== 'local') return res.status(404).json({ error: 'Not found' });
+    if (!verifyFileToken(req.params.id, 'upload', String(req.query.token || ''))) {
+      return res.status(403).json({ error: 'Upload link expired. Try again.' });
+    }
     const db = getDb();
-    const effectiveClientId =
-      req.tenant!.membership.roleKey === 'client' ? req.tenant!.clientIdForPortal : clientId;
-    const file = {
-      id: newId('fil'),
-      workspaceId: req.tenant!.workspace.id,
-      clientId: effectiveClientId || undefined,
-      projectId: projectId || undefined,
-      name: String(name).trim(),
-      mimeType: String(mimeType || 'application/pdf'),
-      sizeBytes: Number(sizeBytes || 128000),
-      category: String(category || 'Deliverable').trim(),
-      clientVisible:
-        req.tenant!.membership.roleKey === 'client' ? true : Boolean(clientVisible),
-      uploadedByName: req.tenant!.user.fullName,
-      previewText: String(previewText || `Uploaded by ${req.tenant!.user.fullName}`).trim(),
-      createdAt: new Date().toISOString(),
-    };
-    db.files.unshift(file);
-    saveDb();
-    res.status(201).json({ file });
+    const file = db.files.find((f) => f.id === req.params.id);
+    if (!file?.storagePath || file.uploadStatus !== 'pending') return res.status(404).json({ error: 'Not found' });
+    const bytes = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    if (!bytes.length) return res.status(400).json({ error: 'Empty upload' });
+    writeLocalObject(file.storagePath, bytes);
+    res.json({ ok: true });
   }
 );
+
+/** Step 2: confirm the bytes arrived. */
+app.post('/api/files/:id/complete', requireWorkspace, async (req: AuthedRequest, res) => {
+  const db = getDb();
+  const file = db.files.find((f) => f.id === req.params.id && f.workspaceId === req.tenant!.workspace.id);
+  if (!file || file.uploadedById !== req.tenant!.user.id || !file.storagePath) {
+    return res.status(404).json({ error: 'File not found' });
+  }
+  if (file.uploadStatus === 'ready') return res.json({ file });
+  const stored = await confirmStoredObject(file.storagePath);
+  if (!stored) return res.status(400).json({ error: "The upload didn't finish. Please try again." });
+  if (stored.size > MAX_FILE_BYTES) {
+    await removeStoredObject(file.storagePath);
+    db.files.splice(db.files.indexOf(file), 1);
+    saveDb();
+    return res.status(413).json({ error: 'Files can be up to 25 MB.' });
+  }
+  if (stored.size > 0) file.sizeBytes = stored.size;
+  file.uploadStatus = 'ready';
+  saveDb();
+  logAudit(file.workspaceId, req.tenant!.user, 'FILE_UPLOADED', 'file', file.id, { name: file.name });
+  res.json({ file });
+});
+
+/** A short-lived link to view or download the real file. */
+app.get('/api/files/:id/open', requireWorkspace, async (req: AuthedRequest, res) => {
+  const db = getDb();
+  const file = db.files.find((f) => f.id === req.params.id && f.workspaceId === req.tenant!.workspace.id);
+  if (!file || !canAccessFile(db, file, req.tenant!)) return res.status(404).json({ error: 'File not found' });
+  if (!file.storagePath || file.uploadStatus !== 'ready') {
+    return res.status(404).json({
+      error: "The original file wasn't stored. Upload it again to view it.",
+      code: 'FILE_NOT_STORED',
+    });
+  }
+  const download = req.query.download === '1';
+  try {
+    const url =
+      storageMode() === 'supabase'
+        ? await createViewUrl(file.storagePath, download ? file.name : undefined)
+        : `/api/files/${file.id}/content?token=${signFileToken(file.id, 'view')}${download ? '&download=1' : ''}`;
+    res.json({ url, name: file.name, mimeType: file.mimeType, sizeBytes: file.sizeBytes });
+  } catch (err) {
+    console.error('[files] open failed', err);
+    res.status(503).json({ error: 'Could not open the file right now. Please try again.' });
+  }
+});
+
+/** Local dev only: serve the bytes for a signed view link. */
+app.get('/api/files/:id/content', (req, res) => {
+  if (storageMode() !== 'local') return res.status(404).json({ error: 'Not found' });
+  if (!verifyFileToken(req.params.id, 'view', String(req.query.token || ''))) {
+    return res.status(403).json({ error: 'Link expired' });
+  }
+  const file = getDb().files.find((f) => f.id === req.params.id);
+  const full = file?.storagePath ? localObjectPath(file.storagePath) : null;
+  if (!file || !full) return res.status(404).json({ error: 'Not found' });
+  res.setHeader('Content-Type', file.mimeType || 'application/octet-stream');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  const disposition = req.query.download === '1' ? 'attachment' : 'inline';
+  res.setHeader('Content-Disposition', `${disposition}; filename="${file.name.replace(/[^\w.\- ]+/g, '_')}"`);
+  res.sendFile(full);
+});
 
 app.patch('/api/files/:id', requireWorkspace, requireInternalRole, (req: AuthedRequest, res) => {
   const db = getDb();
   const file = db.files.find(
-    (f) => f.id === req.params.id && f.workspaceId === req.tenant!.workspace.id
+    (f) => f.id === req.params.id && f.workspaceId === req.tenant!.workspace.id && !f.conversationId
   );
   if (!file) return res.status(404).json({ error: 'File not found' });
-  if (typeof req.body?.name === 'string' && req.body.name.trim()) file.name = req.body.name.trim();
+  if (typeof req.body?.name === 'string' && req.body.name.trim()) file.name = req.body.name.trim().slice(0, 200);
   if (typeof req.body?.clientVisible === 'boolean') file.clientVisible = req.body.clientVisible;
-  if (typeof req.body?.category === 'string') file.category = req.body.category;
+  if (typeof req.body?.category === 'string') file.category = req.body.category.slice(0, 60);
   saveDb();
   res.json({ file });
 });
@@ -1965,7 +2247,8 @@ app.delete(
       (f) => f.id === req.params.id && f.workspaceId === req.tenant!.workspace.id
     );
     if (idx === -1) return res.status(404).json({ error: 'File not found' });
-    db.files.splice(idx, 1);
+    const [removed] = db.files.splice(idx, 1);
+    if (removed.storagePath) void removeStoredObject(removed.storagePath);
     saveDb();
     res.json({ ok: true });
   }
@@ -1974,26 +2257,95 @@ app.delete(
 // ---------------------------------------------------------------------------
 // Real-Time Ready Chat & Calendar Endpoints
 // ---------------------------------------------------------------------------
+/** Who can see a conversation: clients only their own client channel; direct chats only their members. */
+function canSeeConversation(
+  conv: { channelType: string; clientId?: string; memberIds?: string[] },
+  tenant: NonNullable<AuthedRequest['tenant']>
+): boolean {
+  if (tenant.membership.roleKey === 'client') {
+    return conv.channelType === 'client' && conv.clientId === tenant.clientIdForPortal;
+  }
+  if (conv.channelType === 'direct') return Boolean(conv.memberIds?.includes(tenant.user.id));
+  return true;
+}
+
 app.get('/api/chat', requireWorkspace, (req: AuthedRequest, res) => {
   const db = getDb();
   const wsId = req.tenant!.workspace.id;
-  let conversations = db.conversations.filter((c) => c.workspaceId === wsId);
-  if (req.tenant!.membership.roleKey === 'client') {
-    conversations = conversations.filter(
-      (c) => c.channelType === 'client' && c.clientId === req.tenant!.clientIdForPortal
-    );
-  }
+  const conversations = db.conversations.filter(
+    (c) => c.workspaceId === wsId && canSeeConversation(c, req.tenant!)
+  );
   const convIds = new Set(conversations.map((c) => c.id));
   const messages = db.messages.filter(
     (m) => m.workspaceId === wsId && convIds.has(m.conversationId)
   );
-  res.json({ conversations, messages });
+  // People you can start a direct chat with (internal team only).
+  const people =
+    req.tenant!.membership.roleKey === 'client'
+      ? []
+      : [...internalMemberIds(db, wsId)]
+          .map((id) => db.profiles.find((p) => p.id === id && p.isActive))
+          .filter((p): p is NonNullable<typeof p> => Boolean(p))
+          .map((p) => ({ id: p.id, fullName: p.fullName, email: p.email, avatarUrl: p.avatarUrl, jobTitle: p.jobTitle }));
+  res.json({ conversations, messages, people });
+});
+
+/** Open (or reuse) a private chat with one or more teammates. */
+app.post('/api/chat/direct', requireWorkspace, requireInternalRole, (req: AuthedRequest, res) => {
+  const db = getDb();
+  const wsId = req.tenant!.workspace.id;
+  const me = req.tenant!.user.id;
+  const members = internalMemberIds(db, wsId);
+  const raw: unknown[] = Array.isArray(req.body?.memberIds) ? req.body.memberIds : [];
+  const others = [...new Set(raw.map((x) => String(x)))].filter((id) => id !== me && members.has(id));
+  if (others.length === 0) return res.status(400).json({ error: 'Pick at least one teammate to message.' });
+  if (others.length > 20) return res.status(400).json({ error: 'A private chat can have up to 20 people.' });
+  const memberIds = [me, ...others].sort();
+  const key = memberIds.join(',');
+  const existing = db.conversations.find(
+    (c) => c.workspaceId === wsId && c.channelType === 'direct' && (c.memberIds || []).slice().sort().join(',') === key
+  );
+  if (existing) return res.json({ conversation: existing, created: false });
+  // Empty title = each member sees the other members' names.
+  const title = typeof req.body?.title === 'string' ? req.body.title.trim().slice(0, 80) : '';
+  const conversation = {
+    id: newId('cnv'),
+    workspaceId: wsId,
+    channelType: 'direct' as const,
+    title,
+    memberIds,
+    createdBy: me,
+    createdAt: new Date().toISOString(),
+  };
+  db.conversations.push(conversation);
+  saveDb();
+  res.status(201).json({ conversation, created: true });
+});
+
+app.post('/api/chat/:id/read', requireWorkspace, (req: AuthedRequest, res) => {
+  const db = getDb();
+  const wsId = req.tenant!.workspace.id;
+  const conv = db.conversations.find((c) => c.id === req.params.id && c.workspaceId === wsId);
+  if (!conv || !canSeeConversation(conv, req.tenant!)) {
+    return res.status(404).json({ error: 'Conversation not found' });
+  }
+  const me = req.tenant!.user.id;
+  let changed = false;
+  for (const m of db.messages) {
+    if (m.conversationId === conv.id && !m.readBy.includes(me)) {
+      m.readBy.push(me);
+      changed = true;
+    }
+  }
+  if (changed) saveDb();
+  res.json({ ok: true });
 });
 
 app.post('/api/chat/messages', requireWorkspace, (req: AuthedRequest, res) => {
-  const { conversationId, body, attachmentName } = req.body ?? {};
-  if (!conversationId || !body || !String(body).trim()) {
-    return res.status(400).json({ error: 'Conversation and message body required' });
+  const { conversationId, body, attachmentName, attachmentFileId } = req.body ?? {};
+  const text = typeof body === 'string' ? body.trim().slice(0, 5000) : '';
+  if (!conversationId || (!text && !attachmentFileId)) {
+    return res.status(400).json({ error: 'Write a message first.' });
   }
   const db = getDb();
   const wsId = req.tenant!.workspace.id;
@@ -2001,24 +2353,56 @@ app.post('/api/chat/messages', requireWorkspace, (req: AuthedRequest, res) => {
     (c) => c.id === conversationId && c.workspaceId === wsId
   );
   if (!conv) return res.status(404).json({ error: 'Conversation not found' });
-  if (
-    req.tenant!.membership.roleKey === 'client' &&
-    (conv.channelType !== 'client' || conv.clientId !== req.tenant!.clientIdForPortal)
-  ) {
-    return res.status(403).json({ error: 'Client isolation: cannot post to internal channel' });
+  if (!canSeeConversation(conv, req.tenant!)) {
+    return res.status(403).json({ error: 'You are not part of this conversation.' });
   }
+  let attachment: { attachmentName?: string; attachmentFileId?: string } = {};
+  if (attachmentFileId) {
+    const file = db.files.find((f) => f.id === String(attachmentFileId) && f.workspaceId === wsId);
+    if (!file) return res.status(400).json({ error: 'Attachment not found.' });
+    attachment = { attachmentName: file.name, attachmentFileId: file.id };
+  } else if (attachmentName) {
+    attachment = { attachmentName: String(attachmentName).slice(0, 200) };
+  }
+  const me = req.tenant!.user;
   const msg = {
     id: newId('msg'),
     workspaceId: wsId,
     conversationId: conv.id,
-    senderId: req.tenant!.user.id,
-    senderName: req.tenant!.user.fullName,
-    body: String(body).trim(),
-    attachmentName: attachmentName ? String(attachmentName) : undefined,
-    readBy: [req.tenant!.user.id],
+    senderId: me.id,
+    senderName: me.fullName,
+    body: text,
+    ...attachment,
+    readBy: [me.id],
     createdAt: new Date().toISOString(),
   };
   db.messages.push(msg);
+  // Private chats: one unread notification per conversation per person.
+  if (conv.channelType === 'direct') {
+    const notifTitle = `New message from ${me.fullName.split(' ')[0]}`;
+    for (const uid of conv.memberIds || []) {
+      if (uid === me.id) continue;
+      const pending = db.notifications.find(
+        (n) => n.userId === uid && n.workspaceId === wsId && !n.isRead && n.category === `chat:${conv.id}`
+      );
+      if (pending) {
+        pending.title = notifTitle;
+        pending.body = (text || `Sent ${attachment.attachmentName}`).slice(0, 160);
+        pending.createdAt = msg.createdAt;
+        continue;
+      }
+      db.notifications.unshift({
+        id: newId('ntf'),
+        workspaceId: wsId,
+        userId: uid,
+        category: `chat:${conv.id}`,
+        title: notifTitle,
+        body: (text || `Sent ${attachment.attachmentName}`).slice(0, 160),
+        isRead: false,
+        createdAt: msg.createdAt,
+      });
+    }
+  }
   saveDb();
   res.status(201).json({ message: msg });
 });

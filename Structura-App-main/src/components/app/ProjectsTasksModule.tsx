@@ -40,12 +40,7 @@ import {
   StatusText,
   ToggleSwitch,
 } from '../ui/StructuraMark';
-
-function offsetIsoDate(days: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
-}
+import { AssigneeSelect, DateRangeField, MemberChips, formatDateRange, offsetIsoDate } from './WorkFields';
 
 const PROJECT_STATUSES: ProjectStatus[] = [
   'planning',
@@ -122,27 +117,33 @@ export function ProjectsModule() {
 
   const [projects, setProjects] = useState<Project[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
+  const [team, setTeam] = useState<Profile[]>([]);
+  const [saveError, setSaveError] = useState('');
   const [view, setView] = useState<'cards' | 'kanban' | 'timeline'>('cards');
   const [selected, setSelected] = useState<Project | null>(null);
   const [commentText, setCommentText] = useState('');
   const [showCreate, setShowCreate] = useState(false);
-  const [form, setForm] = useState({
+  const emptyProjectForm = () => ({
     name: '',
     description: '',
     clientId: '',
     priority: 'medium' as PriorityLevel,
-    deadline: '2026-12-20',
+    startDate: '',
+    deadline: offsetIsoDate(30),
+    assigneeIds: session?.user.id ? [session.user.id] : ([] as string[]),
   });
+  const [form, setForm] = useState(emptyProjectForm);
 
   const load = async () => {
     if (!wsId) return;
     const [p, c] = await Promise.all([
       apiRequest<{ projects: Project[] }>('/api/projects', {}, wsId),
-      apiRequest<{ clients: Client[] }>('/api/clients', {}, wsId),
+      apiRequest<{ clients: Client[]; team: Profile[] }>('/api/clients', {}, wsId),
     ]);
     const active = p.projects.filter((x) => !x.isArchived);
     setProjects(active);
     setClients(c.clients);
+    setTeam(c.team || []);
     setSelected((prev) => (prev ? active.find((x) => x.id === prev.id) || null : null));
   };
 
@@ -155,26 +156,43 @@ export function ProjectsModule() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!wsId) return;
-    const res = await apiRequest<{ project: Project }>(
-      '/api/projects',
-      { method: 'POST', body: JSON.stringify(form) },
-      wsId
-    );
-    setShowCreate(false);
-    setForm({ name: '', description: '', clientId: '', priority: 'medium', deadline: '2026-12-20' });
-    setSelected(res.project);
-    await load();
+    setSaveError('');
+    try {
+      const res = await apiRequest<{ project: Project }>(
+        '/api/projects',
+        { method: 'POST', body: JSON.stringify(form) },
+        wsId
+      );
+      setShowCreate(false);
+      setForm(emptyProjectForm());
+      setSelected(res.project);
+      await load();
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Could not create the project.');
+    }
   };
 
   const handleUpdateProject = async (id: string, patch: Partial<Project>) => {
     if (!wsId) return;
-    const res = await apiRequest<{ project: Project }>(
-      `/api/projects/${id}`,
-      { method: 'PATCH', body: JSON.stringify(patch) },
-      wsId
-    );
-    if (selected?.id === id) setSelected(res.project);
-    await load();
+    setSaveError('');
+    try {
+      const res = await apiRequest<{ project: Project }>(
+        `/api/projects/${id}`,
+        { method: 'PATCH', body: JSON.stringify(patch) },
+        wsId
+      );
+      if (selected?.id === id) setSelected(res.project);
+      await load();
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Could not save the change.');
+    }
+  };
+
+  const memberNames = (ids: string[] = []) => {
+    const names = ids.map((id) => team.find((m) => m.id === id)?.fullName).filter(Boolean) as string[];
+    if (names.length === 0) return 'No one assigned';
+    if (names.length <= 2) return names.join(', ');
+    return `${names.slice(0, 2).join(', ')} +${names.length - 2}`;
   };
 
   const handleAddComment = async (e: React.FormEvent) => {
@@ -322,9 +340,12 @@ export function ProjectsModule() {
                   <div className="flex items-center justify-between text-xs text-[#70555E] dark:text-[#C2A4AE] pt-1">
                     <span className="inline-flex items-center gap-1 tabular-nums">
                       <CalendarIcon className="w-3.5 h-3.5" />
-                      {p.deadline}
+                      {formatDateRange(p.startDate, p.deadline)}
                     </span>
                     <span className="capitalize font-medium">{p.priority} priority</span>
+                  </div>
+                  <div className="text-xs text-[#70555E] dark:text-[#C2A4AE] truncate">
+                    {memberNames(p.assigneeIds)}
                   </div>
                 </div>
               </button>
@@ -381,7 +402,7 @@ export function ProjectsModule() {
                         <div className="h-full bg-[#6F1634] rounded-full" style={{ width: `${p.progress}%` }} />
                       </div>
                       <div className="mt-2 flex items-center justify-between text-xs font-mono text-[#70555E] dark:text-[#C2A4AE]">
-                        <span>{p.deadline}</span>
+                        <span>{formatDateRange(p.startDate, p.deadline)}</span>
                         <span className="font-semibold text-[#2E0B18] dark:text-[#F8EFF2]">
                           {p.progress}%
                         </span>
@@ -414,7 +435,7 @@ export function ProjectsModule() {
                     </span>
                     <div className="min-w-0">
                       <span className="font-mono text-xs font-semibold text-[#8F2246] dark:text-[#D6B08A] tabular-nums">
-                        {p.deadline}
+                        {formatDateRange(p.startDate, p.deadline)}
                       </span>
                       <p className="font-semibold text-base text-[#2E0B18] dark:text-[#F8EFF2] truncate mt-0.5">
                         {p.name}
@@ -439,7 +460,7 @@ export function ProjectsModule() {
         open={Boolean(selected)}
         onClose={() => setSelected(null)}
         title={selected?.name || 'Project Details'}
-        subtitle={selected ? `${clientName(selected.clientId)} · Due ${selected.deadline}` : ''}
+        subtitle={selected ? `${clientName(selected.clientId)} · Due ${formatDateRange(selected.startDate, selected.deadline)}` : ''}
         icon={FolderKanban}
         tone="lavender"
         maxWidth="sm:max-w-lg"
@@ -480,38 +501,47 @@ export function ProjectsModule() {
                   ))}
                 </select>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-[#70555E] dark:text-[#C2A4AE] mb-1">
-                    Progress (%)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    disabled={!can('projects.write')}
-                    value={selected.progress}
-                    onChange={(e) =>
-                      void handleUpdateProject(selected.id, { progress: Number(e.target.value) })
-                    }
-                    className="w-full px-3.5 py-2.5 text-sm rounded-xl input-surface font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#70555E] dark:text-[#C2A4AE] mb-1">
-                    Deadline
-                  </label>
-                  <input
-                    type="date"
-                    disabled={!can('projects.write')}
-                    value={selected.deadline}
-                    onChange={(e) =>
-                      void handleUpdateProject(selected.id, { deadline: e.target.value })
-                    }
-                    className="w-full px-3.5 py-2.5 text-sm rounded-xl input-surface font-mono"
-                  />
-                </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#70555E] dark:text-[#C2A4AE] mb-1">
+                  Progress (%)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  disabled={!can('projects.write')}
+                  value={selected.progress}
+                  onChange={(e) =>
+                    void handleUpdateProject(selected.id, { progress: Number(e.target.value) })
+                  }
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl input-surface font-mono"
+                />
               </div>
+              <DateRangeField
+                idPrefix="project-detail"
+                label="Deadline"
+                presets={[7, 14, 30]}
+                disabled={!can('projects.write')}
+                start={selected.startDate || ''}
+                end={selected.deadline}
+                onChange={({ start, end }) => {
+                  if (!end) return;
+                  void handleUpdateProject(selected.id, { startDate: start, deadline: end });
+                }}
+              />
+              <MemberChips
+                team={team}
+                label="Team members"
+                disabled={!can('projects.write')}
+                value={selected.assigneeIds || []}
+                onChange={(assigneeIds) => void handleUpdateProject(selected.id, { assigneeIds })}
+                hint="New members get an email and a notification."
+              />
+              {saveError && (
+                <p role="alert" className="text-xs font-medium text-[#B42318]">
+                  {saveError}
+                </p>
+              )}
             </div>
 
             <div className="pt-4 border-t border-[#E8E8EE] dark:border-[#3E1A28] space-y-3">
@@ -632,36 +662,24 @@ export function ProjectsModule() {
                 ))}
               </select>
             </div>
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-semibold text-[#2E0B18] dark:text-[#F8EFF2]">
-                  Deadline
-                </label>
-                <div className="flex items-center gap-1">
-                  {[
-                    ['+7d', 7],
-                    ['+14d', 14],
-                    ['+30d', 30],
-                  ].map(([lbl, d]) => (
-                    <button
-                      key={lbl}
-                      type="button"
-                      onClick={() => setForm({ ...form, deadline: offsetIsoDate(Number(d)) })}
-                      className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-[#F8EBEE] text-[#8F2246] dark:bg-[#351422] dark:text-[#D6B08A]"
-                    >
-                      {lbl}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <input
-                type="date"
-                value={form.deadline}
-                onChange={(e) => setForm({ ...form, deadline: e.target.value })}
-                className="w-full px-3.5 py-2.5 text-sm rounded-xl input-surface font-mono"
-              />
-            </div>
           </div>
+
+          <DateRangeField
+            idPrefix="project-new"
+            label="Deadline"
+            presets={[7, 14, 30]}
+            start={form.startDate}
+            end={form.deadline}
+            onChange={({ start, end }) => setForm({ ...form, startDate: start, deadline: end })}
+          />
+
+          <MemberChips
+            team={team}
+            label="Assign team members"
+            value={form.assigneeIds}
+            onChange={(assigneeIds) => setForm({ ...form, assigneeIds })}
+            hint="Everyone you pick gets an email and a notification."
+          />
 
           <div>
             <label className="block text-xs font-semibold text-[#2E0B18] dark:text-[#F8EFF2] mb-1">
@@ -675,6 +693,11 @@ export function ProjectsModule() {
               className="w-full px-3.5 py-2.5 text-sm rounded-xl input-surface"
             />
           </div>
+          {saveError && showCreate && (
+            <p role="alert" className="text-xs font-medium text-[#B42318]">
+              {saveError}
+            </p>
+          )}
         </form>
       </SlideOverDrawer>
     </div>
@@ -706,9 +729,12 @@ export function TasksModule({
     projectId: '',
     clientId: '',
     priority: 'medium' as PriorityLevel,
-    dueDate: '2026-11-30',
+    startDate: '',
+    dueDate: offsetIsoDate(7),
+    assigneeId: session?.user.id || '',
     clientVisible: false,
   });
+  const [taskError, setTaskError] = useState('');
   const [ruleForm, setRuleForm] = useState({
     title: '',
     description: '',
@@ -754,18 +780,41 @@ export function TasksModule({
   const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!wsId) return;
-    await apiRequest('/api/tasks', { method: 'POST', body: JSON.stringify(taskForm) }, wsId);
-    setShowNewTask(false);
-    setTaskForm({
-      title: '',
-      description: '',
-      projectId: '',
-      clientId: '',
-      priority: 'medium',
-      dueDate: '2026-11-30',
-      clientVisible: false,
-    });
-    await load();
+    setTaskError('');
+    try {
+      const res = await apiRequest<{ task: TaskItem }>(
+        '/api/tasks',
+        { method: 'POST', body: JSON.stringify(taskForm) },
+        wsId
+      );
+      setShowNewTask(false);
+      setTaskForm({
+        title: '',
+        description: '',
+        projectId: '',
+        clientId: '',
+        priority: 'medium',
+        startDate: '',
+        dueDate: offsetIsoDate(7),
+        assigneeId: session?.user.id || '',
+        clientVisible: false,
+      });
+      setSelectedTaskId(res.task.id);
+      await load();
+    } catch (err) {
+      setTaskError(err instanceof Error ? err.message : 'Could not create the task.');
+    }
+  };
+
+  const handleUpdateTask = async (id: string, patch: Partial<TaskItem>) => {
+    if (!wsId) return;
+    setTaskError('');
+    try {
+      await apiRequest(`/api/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }, wsId);
+      await load();
+    } catch (err) {
+      setTaskError(err instanceof Error ? err.message : 'Could not save the change.');
+    }
   };
 
   const handleStatusChange = async (id: string, status: TaskStatus) => {
@@ -903,7 +952,7 @@ export function TasksModule({
                           {t.title}
                         </h3>
                         <p className={`text-xs mt-1 tabular-nums ${theme.sub}`}>
-                          Due {t.dueDate} · {clientName(t.clientId)}
+                          Due {formatDateRange(t.startDate, t.dueDate)} · {clientName(t.clientId)}
                         </p>
                       </div>
                       <span className="px-2.5 py-0.5 rounded-full bg-white/80 dark:bg-black/25 text-[11px] font-semibold capitalize text-[#583340] dark:text-[#DEC8CF] shrink-0">
@@ -1008,7 +1057,7 @@ export function TasksModule({
                           {t.title}
                         </p>
                         <p className="text-xs text-[#7E636C] dark:text-[#C2A4AE] mt-0.5 tabular-nums">
-                          {memberName(t.assigneeId)} · {t.dueDate}
+                          {memberName(t.assigneeId)} · {formatDateRange(t.startDate, t.dueDate)}
                         </p>
                       </div>
                       {can('tasks.write') ? (
@@ -1122,13 +1171,41 @@ export function TasksModule({
                     </span>
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-[#2E0B18] dark:text-[#F8EFF2] tabular-nums">
-                        {selectedTask.dueDate}
+                        {formatDateRange(selectedTask.startDate, selectedTask.dueDate)}
                       </p>
                       <p className="text-xs text-[#7E636C] dark:text-[#C2A4AE]">
                         {memberName(selectedTask.assigneeId)}
                       </p>
                     </div>
                   </div>
+
+                  {can('tasks.write') && session?.activeMembership.roleKey !== 'client' && (
+                    <div className="bento-soft p-3 space-y-3">
+                      <AssigneeSelect
+                        id={`task-assignee-${selectedTask.id}`}
+                        label="Assigned to"
+                        team={team}
+                        value={selectedTask.assigneeId || ''}
+                        onChange={(assigneeId) => void handleUpdateTask(selectedTask.id, { assigneeId })}
+                      />
+                      <DateRangeField
+                        key={selectedTask.id}
+                        idPrefix={`task-detail-${selectedTask.id}`}
+                        label="Due"
+                        start={selectedTask.startDate || ''}
+                        end={selectedTask.dueDate}
+                        onChange={({ start, end }) => {
+                          if (!end) return;
+                          void handleUpdateTask(selectedTask.id, { startDate: start, dueDate: end });
+                        }}
+                      />
+                      {taskError && !showNewTask && (
+                        <p role="alert" className="text-xs font-medium text-[#B42318]">
+                          {taskError}
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   <div className="flex items-start gap-3">
                     <span className="w-9 h-9 rounded-xl bg-[#FDF0F3] dark:bg-[#351422] text-[#B42348] dark:text-[#F8B4C6] flex items-center justify-center shrink-0">
@@ -1239,7 +1316,7 @@ export function TasksModule({
                       </select>
                     </td>
                     <td className="hidden md:table-cell py-3.5 px-4 sm:px-5 font-mono text-xs text-[#70555E] dark:text-[#C2A4AE] tabular-nums whitespace-nowrap">
-                      {t.dueDate}
+                      {formatDateRange(t.startDate, t.dueDate)}
                     </td>
                     <td className="py-3.5 px-4 sm:px-5 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1">
@@ -1293,7 +1370,7 @@ export function TasksModule({
                         {t.title}
                       </p>
                       <p className="text-xs text-[#70555E] dark:text-[#C2A4AE] mt-1.5">
-                        {memberName(t.assigneeId)} · <span className="font-mono">{t.dueDate}</span>
+                        {memberName(t.assigneeId)} · <span className="font-mono">{formatDateRange(t.startDate, t.dueDate)}</span>
                       </p>
                     </div>
                   ))}
@@ -1398,35 +1475,20 @@ export function TasksModule({
             </div>
           </div>
 
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-xs font-semibold text-[#2E0B18] dark:text-[#F8EFF2]">
-                Due Date
-              </label>
-              <div className="flex items-center gap-1">
-                {[
-                  ['+3d', 3],
-                  ['+7d', 7],
-                  ['+14d', 14],
-                ].map(([lbl, d]) => (
-                  <button
-                    key={lbl}
-                    type="button"
-                    onClick={() => setTaskForm({ ...taskForm, dueDate: offsetIsoDate(Number(d)) })}
-                    className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-[#F8EBEE] text-[#8F2246] dark:bg-[#351422] dark:text-[#D6B08A]"
-                  >
-                    {lbl}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <input
-              type="date"
-              value={taskForm.dueDate}
-              onChange={(e) => setTaskForm({ ...taskForm, dueDate: e.target.value })}
-              className="w-full px-3.5 py-2.5 text-sm rounded-xl input-surface font-mono"
-            />
-          </div>
+          <AssigneeSelect
+            id="new-task-assignee"
+            team={team}
+            value={taskForm.assigneeId}
+            onChange={(assigneeId) => setTaskForm({ ...taskForm, assigneeId })}
+          />
+
+          <DateRangeField
+            idPrefix="task-new"
+            label="Due Date"
+            start={taskForm.startDate}
+            end={taskForm.dueDate}
+            onChange={({ start, end }) => setTaskForm({ ...taskForm, startDate: start, dueDate: end })}
+          />
 
           <ToggleSwitch
             checked={taskForm.clientVisible}
@@ -1434,6 +1496,11 @@ export function TasksModule({
             label="Visible in Client Portal"
             hint="Clients can track updates on this task"
           />
+          {taskError && showNewTask && (
+            <p role="alert" className="text-xs font-medium text-[#B42318]">
+              {taskError}
+            </p>
+          )}
         </form>
       </SlideOverDrawer>
 

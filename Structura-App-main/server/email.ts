@@ -432,6 +432,30 @@ export const emails = {
     };
   },
 
+  projectAssigned(opts: {
+    name: string;
+    projectName: string;
+    dueDate?: string;
+    assignerName: string;
+    workspaceName: string;
+  }): Omit<OutgoingEmail, 'to'> {
+    const details = [{ label: 'Workspace', value: opts.workspaceName }];
+    if (opts.dueDate) details.push({ label: 'Deadline', value: opts.dueDate });
+    return {
+      subject: `You've been added to ${opts.projectName}`,
+      html: renderEmail({
+        preheader: `${opts.assignerName} added you to a project.`,
+        eyebrow: 'Project assigned',
+        title: opts.projectName,
+        bodyHtml:
+          p(`Hi ${escapeHtml(opts.name)},`) +
+          p(`${escapeHtml(opts.assignerName)} added you to this project.`),
+        details,
+        cta: { label: 'View project', url: `${appUrl()}/workspace/projects` },
+      }),
+    };
+  },
+
   invoiceIssued(opts: {
     clientName: string;
     workspaceName: string;

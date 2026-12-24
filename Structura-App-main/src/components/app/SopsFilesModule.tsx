@@ -15,6 +15,15 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest } from '../../lib/api';
+import {
+  MAX_UPLOAD_BYTES,
+  downloadWorkspaceFile,
+  formatBytes,
+  getFileLink,
+  previewKind,
+  uploadWorkspaceFile,
+} from '../../lib/fileUpload';
+import { FilePreviewModal } from './FilePreview';
 import type { Client, Project, SopDocument, WorkspaceFile } from '../../types/database';
 import {
   OptionPills,
@@ -384,6 +393,50 @@ export function SopsModule() {
   );
 }
 
+/** Small inline thumbnail for images; a click opens the full viewer. */
+function FileThumb({ file, onOpen }: { file: WorkspaceFile; onOpen: () => void }) {
+  const { session } = useAuth();
+  const wsId = session?.activeWorkspace.id;
+  const [src, setSrc] = useState('');
+  const isImage = previewKind(file.mimeType, file.name) === 'image' && Boolean(file.storagePath);
+
+  useEffect(() => {
+    setSrc('');
+    if (!isImage || !wsId) return;
+    let cancelled = false;
+    let url = '';
+    getFileLink(file.id, wsId)
+      .then((link) => fetch(link.url, { credentials: link.url.startsWith('/') ? 'include' : 'omit' }))
+      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error('load failed'))))
+      .then((b) => {
+        if (cancelled) return;
+        url = URL.createObjectURL(b);
+        setSrc(url);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [file.id, isImage, wsId]);
+
+  if (!isImage) return null;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="block w-full rounded-2xl overflow-hidden bg-[#F7F7FA] dark:bg-[#2C121C] aspect-video"
+      aria-label={`Open ${file.name}`}
+    >
+      {src ? (
+        <img src={src} alt={file.name} className="w-full h-full object-cover" />
+      ) : (
+        <span className="block w-full h-full animate-pulse" />
+      )}
+    </button>
+  );
+}
+
 export function FilesModule() {
   const { session, can } = useAuth();
   const wsId = session?.activeWorkspace.id;
@@ -395,13 +448,18 @@ export function FilesModule() {
   const [filterScope, setFilterScope] = useState<'all' | 'shared' | 'internal'>('all');
   const [selectedFile, setSelectedFile] = useState<WorkspaceFile | null>(null);
   const [showUpload, setShowUpload] = useState(false);
+  const [previewFile, setPreviewFile] = useState<WorkspaceFile | null>(null);
+  const [pickedFile, setPickedFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadPct, setUploadPct] = useState(0);
+  const [uploadError, setUploadError] = useState('');
+  const [rowError, setRowError] = useState('');
   const [uploadForm, setUploadForm] = useState({
     name: '',
     category: 'Deliverable',
     clientId: '',
     projectId: '',
     clientVisible: true,
-    previewText: '',
   });
 
   const load = async () => {
@@ -435,49 +493,62 @@ export function FilesModule() {
     return matchText && matchScope;
   });
 
+  const resetUpload = () => {
+    setPickedFile(null);
+    setUploadPct(0);
+    setUploadError('');
+    setUploadForm({ name: '', category: 'Deliverable', clientId: '', projectId: '', clientVisible: true });
+  };
+
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!wsId) return;
-    const res = await apiRequest<{ file: WorkspaceFile }>(
-      '/api/files',
-      { method: 'POST', body: JSON.stringify(uploadForm) },
-      wsId
-    );
-    setShowUpload(false);
-    setUploadForm({
-      name: '',
-      category: 'Deliverable',
-      clientId: '',
-      projectId: '',
-      clientVisible: true,
-      previewText: '',
-    });
-    if (res.file) setSelectedFile(res.file);
-    await load();
+    if (!pickedFile) {
+      setUploadError('Choose a file from your device first.');
+      return;
+    }
+    setUploading(true);
+    setUploadError('');
+    try {
+      const saved = await uploadWorkspaceFile(pickedFile, uploadForm, wsId, setUploadPct);
+      setShowUpload(false);
+      resetUpload();
+      setSelectedFile(saved);
+      await load();
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'The upload failed. Please try again.');
+    } finally {
+      setUploading(false);
+    }
   };
 
-  const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const pickFile = (file: File | undefined) => {
     if (!file) return;
-    setUploadForm((prev) => ({
-      ...prev,
-      name: file.name,
-      previewText: `Local file uploaded (${Math.round(file.size / 1024)} KB, ${file.type || 'document'}).`,
-    }));
+    setUploadError(file.size > MAX_UPLOAD_BYTES ? 'Files can be up to 25 MB.' : '');
+    setPickedFile(file.size > MAX_UPLOAD_BYTES ? null : file);
+    setUploadForm((prev) => ({ ...prev, name: file.name }));
     setShowUpload(true);
   };
 
-  const handleDownload = (f: WorkspaceFile) => {
-    const blob = new Blob(
-      [`STRUCTURA File Export\nFilename: ${f.name}\nCategory: ${f.category}\n\n${f.previewText || ''}`],
-      { type: 'text/plain;charset=utf-8' }
-    );
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = f.name.endsWith('.txt') ? f.name : `${f.name}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    pickFile(e.target.files?.[0]);
+    e.target.value = '';
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    if (!can('files.write')) return;
+    pickFile(e.dataTransfer.files?.[0]);
+  };
+
+  const handleDownload = async (f: WorkspaceFile) => {
+    if (!wsId) return;
+    setRowError('');
+    try {
+      await downloadWorkspaceFile(f.id, wsId);
+    } catch (err) {
+      setRowError(err instanceof Error ? err.message : 'Download failed.');
+    }
   };
 
   const handleDelete = async (id: string) => {
@@ -490,7 +561,7 @@ export function FilesModule() {
 
   const sharedCount = files.filter((f) => f.clientVisible).length;
   const internalCount = files.length - sharedCount;
-  const totalKb = files.reduce((s, f) => s + Math.max(1, Math.round(f.sizeBytes / 1024)), 0);
+  const totalBytes = files.reduce((s, f) => s + (f.sizeBytes || 0), 0);
 
   return (
     <div className="space-y-6">
@@ -503,7 +574,7 @@ export function FilesModule() {
                 File Manager
               </h1>
               <p className="text-xs sm:text-sm text-[#7E636C] dark:text-[#C2A4AE] mt-0.5 tabular-nums">
-                {files.length} files · {totalKb.toLocaleString()} KB stored
+                {files.length} files · {formatBytes(totalBytes)} stored
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -529,6 +600,11 @@ export function FilesModule() {
             </div>
           </div>
 
+          {rowError && (
+            <p role="alert" className="text-xs font-medium text-[#B42318]">
+              {rowError}
+            </p>
+          )}
           <div className="space-y-3">
             {filtered.length === 0 ? (
               <div className="py-10 text-center text-sm text-[#7E636C] dark:text-[#C2A4AE]">
@@ -538,7 +614,7 @@ export function FilesModule() {
               filtered.map((f, idx) => {
                 const theme = FILE_ROW_THEMES[idx % FILE_ROW_THEMES.length];
                 const isSelected = selectedFile?.id === f.id;
-                const sizeKb = Math.max(1, Math.round(f.sizeBytes / 1024));
+                const sizeLabel = formatBytes(f.sizeBytes);
 
                 return (
                   <div
@@ -557,7 +633,7 @@ export function FilesModule() {
                           {f.name}
                         </p>
                         <p className="text-xs text-[#7E636C] dark:text-[#C2A4AE] truncate mt-0.5 sm:hidden">
-                          {f.clientVisible ? clientName(f.clientId) : 'Private Folder'} · {sizeKb} KB
+                          {f.clientVisible ? clientName(f.clientId) : 'Private Folder'} · {sizeLabel}
                         </p>
                       </div>
                     </div>
@@ -567,7 +643,7 @@ export function FilesModule() {
                         {f.clientVisible ? clientName(f.clientId) : 'Private Folder'}
                       </span>
                       <span className={`text-xs font-semibold tabular-nums w-16 text-right ${theme.size}`}>
-                        {sizeKb} KB
+                        {sizeLabel}
                       </span>
                     </div>
 
@@ -577,7 +653,10 @@ export function FilesModule() {
                     >
                       <button
                         type="button"
-                        onClick={() => setSelectedFile(f)}
+                        onClick={() => {
+                          setSelectedFile(f);
+                          setPreviewFile(f);
+                        }}
                         className="p-1.5 rounded-lg hover:bg-white/60 dark:hover:bg-black/20 transition-colors"
                         title="Preview"
                         aria-label="Preview file"
@@ -586,7 +665,7 @@ export function FilesModule() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleDownload(f)}
+                        onClick={() => void handleDownload(f)}
                         className="p-1.5 rounded-lg hover:bg-white/60 dark:hover:bg-black/20 transition-colors"
                         title="Download"
                         aria-label="Download file"
@@ -612,7 +691,11 @@ export function FilesModule() {
           </div>
 
           {can('files.write') && (
-            <label className="block cursor-pointer rounded-3xl border-2 border-dashed border-[#D8D8E0] dark:border-[#4B2031] hover:border-[#8F2246] bg-[#F7F7FA] dark:bg-[#1C0A11] p-8 sm:p-10 text-center transition-colors">
+            <label
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={handleDrop}
+              className="block cursor-pointer rounded-3xl border-2 border-dashed border-[#D8D8E0] dark:border-[#4B2031] hover:border-[#8F2246] bg-[#F7F7FA] dark:bg-[#1C0A11] p-8 sm:p-10 text-center transition-colors"
+            >
               <input type="file" onChange={handleFileInputChange} className="hidden" />
               <span className="w-14 h-14 mx-auto rounded-2xl bg-[#F4F0FD] dark:bg-[#24183B] text-[#6842B5] dark:text-[#CBB5F7] flex items-center justify-center mb-3">
                 <CloudUpload className="w-7 h-7" />
@@ -621,7 +704,7 @@ export function FilesModule() {
                 Drop Your Files Here
               </p>
               <p className="text-xs text-[#8F747D] dark:text-[#A68691] mt-1">
-                PDF, DOCX, XLSX, or images
+                PDF, DOCX, XLSX, or images · up to 25 MB
               </p>
             </label>
           )}
@@ -644,7 +727,7 @@ export function FilesModule() {
             <div>
               <p className="text-sm font-semibold text-[#2E0B18] dark:text-[#F8EFF2]">All Files</p>
               <p className="text-xs text-[#7E636C] dark:text-[#C2A4AE] mt-0.5 tabular-nums">
-                {files.length} files · {totalKb.toLocaleString()} KB
+                {files.length} files · {formatBytes(totalBytes)}
               </p>
             </div>
           </button>
@@ -706,18 +789,33 @@ export function FilesModule() {
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-[#F7F7FA] dark:bg-[#2C121C] p-3.5 text-xs text-[#583340] dark:text-[#DEC8CF] leading-relaxed">
-                {selectedFile.previewText || 'Stored securely in workspace vault.'}
-              </div>
+              <FileThumb file={selectedFile} onOpen={() => setPreviewFile(selectedFile)} />
 
-              <button
-                type="button"
-                onClick={() => handleDownload(selectedFile)}
-                className="w-full py-2.5 text-xs font-semibold btn-ink rounded-full inline-flex items-center justify-center gap-2"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Download Copy</span>
-              </button>
+              {selectedFile.storagePath ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewFile(selectedFile)}
+                    className="py-2.5 text-xs font-semibold bento-soft rounded-full inline-flex items-center justify-center gap-2"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>View</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleDownload(selectedFile)}
+                    className="py-2.5 text-xs font-semibold btn-ink rounded-full inline-flex items-center justify-center gap-2"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download</span>
+                  </button>
+                </div>
+              ) : (
+                <p className="rounded-2xl bg-[#FEF4E8] dark:bg-[#2F1E10] px-3.5 py-3 text-xs text-[#7A3B0E] dark:text-[#F8C894] leading-relaxed">
+                  This file was added before real uploads, so only its name was saved. Upload it again to view or
+                  download it.
+                </p>
+              )}
             </div>
           )}
         </aside>
@@ -725,7 +823,11 @@ export function FilesModule() {
 
       <SlideOverDrawer
         open={showUpload}
-        onClose={() => setShowUpload(false)}
+        onClose={() => {
+          if (uploading) return;
+          setShowUpload(false);
+          resetUpload();
+        }}
         title="Upload Document"
         subtitle="Attach deliverables or contracts"
         icon={Upload}
@@ -734,17 +836,22 @@ export function FilesModule() {
           <div className="flex items-center justify-end gap-2.5">
             <button
               type="button"
-              onClick={() => setShowUpload(false)}
-              className="px-4 py-2 text-sm font-medium bento-soft rounded-full"
+              disabled={uploading}
+              onClick={() => {
+                setShowUpload(false);
+                resetUpload();
+              }}
+              className="px-4 py-2 text-sm font-medium bento-soft rounded-full disabled:opacity-60"
             >
               Cancel
             </button>
             <button
               type="submit"
               form="vault-upload-form"
-              className="px-5 py-2 text-sm font-semibold btn-ink rounded-full"
+              disabled={uploading || !pickedFile}
+              className="px-5 py-2 text-sm font-semibold btn-ink rounded-full inline-flex items-center gap-2 disabled:opacity-60"
             >
-              Save to Vault
+              {uploading ? `Uploading ${uploadPct}%` : 'Upload'}
             </button>
           </div>
         }
@@ -755,13 +862,23 @@ export function FilesModule() {
             <div className="w-10 h-10 mx-auto rounded-xl bg-[#F4F0FD] text-[#6842B5] dark:bg-[#24183B] dark:text-[#CBB5F7] flex items-center justify-center mb-2">
               <Upload className="w-5 h-5" />
             </div>
-            <p className="text-sm font-semibold text-[#2E0B18] dark:text-[#F8EFF2]">
-              {uploadForm.name ? uploadForm.name : 'Click to attach local file'}
+            <p className="text-sm font-semibold text-[#2E0B18] dark:text-[#F8EFF2] break-all">
+              {pickedFile ? pickedFile.name : 'Click to choose a file'}
             </p>
             <p className="text-xs text-[#7E636C] dark:text-[#C2A4AE] mt-0.5">
-              PDF, DOCX, XLSX, PNG
+              {pickedFile ? `${formatBytes(pickedFile.size)} · click to change` : 'Any document or image · up to 25 MB'}
             </p>
           </label>
+          {uploading && (
+            <div className="h-2 rounded-full bg-[#ECECF1] dark:bg-[#391826] overflow-hidden" aria-hidden>
+              <div className="h-full bg-[#8F2246] transition-all" style={{ width: `${uploadPct}%` }} />
+            </div>
+          )}
+          {uploadError && (
+            <p role="alert" className="text-xs font-medium text-[#B42318]">
+              {uploadError}
+            </p>
+          )}
 
           <div>
             <label className="block text-xs font-semibold text-[#2E0B18] dark:text-[#F8EFF2] mb-1">
@@ -840,6 +957,8 @@ export function FilesModule() {
           )}
         </form>
       </SlideOverDrawer>
+
+      <FilePreviewModal file={previewFile} onClose={() => setPreviewFile(null)} />
     </div>
   );
 }
